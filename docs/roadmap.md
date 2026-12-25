@@ -11,7 +11,7 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 | 2. Get latest | One Azure DevOps organization, account and workspace per client | Done with a fictitious project |
 | 3. Local tests | Database and SysTest for each client, on the shared Dynamics programs, with no web site or sign-in | Done with a fictitious client |
 | 3b. Dynamics in the browser | Open a client's forms in Chrome, with IIS Express and no Docker | Done with one fictitious client |
-| 4. Branch merges | Move changes between the branches of a client | In progress: design |
+| 4. Branch merges | Move changes between the branches of a client, for who does the merges | Done with a fictitious project |
 | 5. Environment updates | Check custom code against a new Microsoft version and track every environment | In progress: design |
 | 6. First real client | An authorized client | Only after written permission |
 
@@ -25,15 +25,17 @@ Microsoft's own `SyncEngine` and `SysTestConsole` programs run the Dynamics kern
 
 What this does not cover: batch jobs, reports and integrations. Forms are tried in Chrome, by Claude or by hand.
 
-## In progress: branch merges
+## Branch merges
 
-Each client lists its branches and their order, for example Dev, Main and Release.
+A client works with its development branch alone. Who also does the merges adds the other branch as a second working copy, such as `Contoso-UAT`, with its own source, workspace and local database.
 
-- Show the changesets not merged yet between two branches, with author, comment and work item.
-- Preview a merge and its conflicts before anything changes locally.
-- Build the target branch after the merge, before the check-in.
-- Check in only after a person has reviewed files and comment.
-- Follow [Microsoft's guidance](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide): hotfixes are made in the release branch and then integrated back into main. Flag hotfixes that never came back.
+- The rules belong to the client: the branches and what is not merged yet are read from the server.
+- The user picks changesets or a work item. The merge happens on this PC, is built and tested there, and is sent with the usual check-in.
+- It warns when an older change of the same file stays behind, and stops when one sits between the chosen ones.
+- Conflicts are never settled silently: Claude shows both sides and proposes, the user decides.
+- Hotfixes go back the same way, as [Microsoft recommends](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide): made in the release branch, then integrated into main.
+
+Still to do: branches with a build on check-in. Follow the build and report its result, and wait for a gated one before linking the work item.
 
 ## In progress: environment updates
 
@@ -54,7 +56,7 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 | Build and fix compile errors | Works today |
 | Best practice checks | With builds |
 | Unit tests (SysTest), database sync | Works today with a fictitious client |
-| Merges and hotfixes | In progress |
+| Merges and hotfixes | Works today with a fictitious project |
 | Service updates, ISV updates | In progress |
 | Deployable packages | With environment updates. Microsoft [recommends a build environment](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/create-apply-deployable-package) for production packages, so the cockpit should start the client's pipeline |
 | Performance traces | Later |
@@ -64,6 +66,8 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 ## Known gaps
 
 - Edits to read-only packages and to other clients are refused by the MCP server and by the hooks. A shell command could still change them, so review the pending changes before a check-in.
+- "Where is it used" searches the X++ index by name. A development VM also has Microsoft's cross-reference database, which is exact and covers relations, entity mappings and form fields. The local compiler has options to build one: not done yet.
+- Labels are indexed in en-US and it only.
 - Signing in to dev.azure.com with a token was not tried yet with `TF.exe`. Everything else was tried on a real Azure DevOps Server with TFVC.
 - New Azure DevOps organizations have the creation of TFVC repositories turned off: Organization settings, Repositories. Existing repositories are not affected.
 - Asking a person before a check-in depends on Claude Code's hooks. Tried without a person present: the check-in was stopped in the default mode and in the one that skips permissions.

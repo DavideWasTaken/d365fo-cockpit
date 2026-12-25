@@ -89,6 +89,6 @@ Only for clients linked to Azure DevOps. Never start it by yourself, and never p
 5. After the yes, call `check_in` again with the same answers and the `code`. If anything changed in between it refuses: show the new summary and ask again.
 6. Report the changeset number, the files that were sent, whether the work item is linked, and its state.
 
-If the server refuses, because of a conflict, a policy or a gated build, report the message. Never bypass it, never merge, and never run `tf` yourself.
+If the server refuses, because of a conflict, a policy or a gated build, report the message. Never bypass it, and never run `tf` yourself. Moving the change to another branch is the `merge-branches` skill, only when the user asks.
 
 When the user has finished looking at the site, call `dynamics` with `close`.

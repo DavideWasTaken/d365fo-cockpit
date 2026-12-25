@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client,
     [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$WorkItem,
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Comment,
-    [Parameter(Mandatory)][string[]]$Files,   # full paths, or paths under Metadata
+    [string[]]$Files,   # full paths, or paths under Metadata. The files of a merge are always all included
     [ValidateSet('Associate', 'Resolve')][string]$Action = 'Associate',
     [string]$Code
 )
@@ -23,47 +23,29 @@ $newState = if ($Action -eq 'Resolve') { (Invoke-Api "wit/workitemtransitions?id
 if ($Action -eq 'Resolve' -and (-not $newState -or $newState -eq $state)) { throw "Work item $WorkItem is $state, and a check-in cannot resolve it from there. Use Associate. Nothing was sent." }
 & "$PSScriptRoot\clean-source.ps1" -Client $Client
 
-function Get-Changes {
-    Invoke-Tf (@('status') + $folders + @('/recursive', '/format:xml'))
-    $text = $tfOutput -join "`n"
-    $start = $text.IndexOf('<')
-    if ($start -lt 0) { return }
-    $status = [xml]$text.Substring($start)
-    $found = $status.SelectNodes("//*[local-name()='PendingChange']")
-    if (-not $found.Count -and $status.DocumentElement.HasChildNodes) { throw 'TF.exe listed the pending changes in an unknown format. Nothing was sent.' }
-    $found
-}
-
 Push-Location "$clientDir\src"
 $commentFile = "$clientDir\build\check-in-comment.txt"
 try {
     Assert-Workspace
-    $folders = @($maps.Values)
-    # New and deleted files are only candidates until they are promoted. This stays on the PC.
-    Invoke-Tf (@('reconcile', '/promote', '/adds', '/deletes', '/recursive') + $folders) -Allowed 0, 1
-    $changes = @(Get-Changes)
-    # The X++ tools can create their service folders again while this runs. TF.exe would send them, and keeps them in the list even when they are gone.
-    $real = @($changes | Where-Object { $_.type -ne 'Folder' -and $_.item -notlike '*/XppMetadata/*' } | ForEach-Object { $_.item })
-    $noise = @($changes | Where-Object { $folder = "$($_.item)/"; $_.chg -match '\bAdd\b' -and $real -notcontains $_.item -and
-        -not ($real | Where-Object { $_.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase) }) } | ForEach-Object { $_.item })
-    if ($noise) {
-        for ($i = 0; $i -lt $noise.Count; $i += 50) { Invoke-Tf (@('undo') + $noise[$i..[math]::Min($i + 49, $noise.Count - 1)]) -Allowed 0, 1, 100 }
-        $changes = @(Get-Changes)
-        if ($changes | Where-Object { $noise -contains $_.item }) { throw 'Service folders of the X++ tools are still in the pending changes. Nothing was sent.' }
-    }
+    $changes = @(Get-PendingChanges)
     if (-not $changes) { Write-Host "$Client : nothing to check in"; return }
 
     # Only the files of this change go. A new folder goes with its first file.
-    $wanted = @($Files -split ',' | Where-Object { $_.Trim() } | ForEach-Object {
-        $file = $_.Trim().Replace('\', '/') -replace ('^' + [regex]::Escape("$clientDir\src\".Replace('\', '/'))), ''
-        "$($cfg.tfvc.branch)/$(if ($file -match '^(Metadata|Projects)/') { $file } else { "Metadata/$file" })"
-    })
+    $wanted = @(ConvertTo-BranchPath $Files)
+    # A merge goes as a whole: the server records it file by file, and half of it would look done.
+    $merge = @($changes | Where-Object { $_.chg -match '\bMerge\b' } | ForEach-Object { $_.item })
+    if ($merge) {
+        Invoke-Tf (@('resolve', '/preview', '/recursive') + @($maps.Values)) -Allowed 0, 1, 100
+        if ($tfExit -ne 0) { throw "The merge still has conflicts: $($tfOutput -join ' '). Nothing was sent." }
+        $wanted = @($wanted + $merge | Select-Object -Unique)
+    }
+    if (-not $wanted) { throw 'Give the files of this change with -Files. Nothing was sent.' }
     $unknown = @($wanted | Where-Object { @($changes | ForEach-Object { $_.item }) -notcontains $_ })
     if ($unknown) { throw "These files have no pending change: $($unknown -join ', '). Pending now: $(@($changes | Where-Object { $_.type -ne 'Folder' } | ForEach-Object { $_.item }) -join ', '). Nothing was sent." }
     $others = @($changes | Where-Object { $_.type -ne 'Folder' -and $wanted -notcontains $_.item } | ForEach-Object { "$($_.chg)  $($_.item)" } | Sort-Object)
     $changes = @($changes | Where-Object { $folder = "$($_.item)/"; $wanted -contains $_.item -or
         ($_.type -eq 'Folder' -and ($wanted | Where-Object { $_.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase) })) })
-    $blocked = @($changes | Where-Object { $path = $_.item; $cfg.readOnly | Where-Object { $_ -and $path -like "$($cfg.tfvc.branch)/Metadata/$_/*" } })
+    $blocked = @($changes | Where-Object { $path = $_.item; $_.chg -notmatch '\bMerge\b' -and ($cfg.readOnly | Where-Object { $_ -and $path -like "$($cfg.tfvc.branch)/Metadata/$_/*" }) })
     if ($blocked) { throw "Read-only packages were changed: $(@($blocked | ForEach-Object { $_.item }) -join ', ')" }
 
     $lines = @($changes | Sort-Object { $_.item } | ForEach-Object { "$($_.chg)  $($_.item)" })
@@ -86,7 +68,7 @@ try {
         $diff = foreach ($c in $changes) {
             if ($c.type -eq 'Folder') { continue }
             "=== $($c.chg)  $($c.item)"
-            if ($c.chg -match '\bAdd\b') { Get-Content -LiteralPath $c.local -Encoding UTF8 }
+            if ($c.chg -match '\b(Add|Branch)\b') { Get-Content -LiteralPath $c.local -Encoding UTF8 }
             elseif ($c.chg -match '\bEdit\b') { Invoke-Tf @('difference', $c.local, '/format:unified') -Allowed 0, 1, 100; $tfOutput }
         }
         [IO.File]::WriteAllLines("$clientDir\build\check-in.diff", [string[]]@($diff))

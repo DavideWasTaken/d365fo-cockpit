@@ -4,6 +4,7 @@ A Claude Code plugin and a set of scripts that let one Windows PC work on severa
 
 - To set up a PC, a Dynamics version or a client, follow [skills/d365-setup/SKILL.md](skills/d365-setup/SKILL.md).
 - To change X++ code of a client, follow [skills/xpp-change/SKILL.md](skills/xpp-change/SKILL.md).
+- To move changes between branches, follow [skills/merge-branches/SKILL.md](skills/merge-branches/SKILL.md).
 
 Both use the `dynamics-365` MCP server. Claude Code gets it from the plugin. Another agent can register `C:\D365\tools\node24\node.exe <this folder>\mcp\server.mjs` as a stdio server: one process for each conversation. The hooks are written for Claude Code only, so another agent has no automatic check after a direct file edit.
 

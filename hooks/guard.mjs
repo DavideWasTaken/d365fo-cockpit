@@ -12,10 +12,12 @@ const answer = (o) => { console.log(JSON.stringify(o)); process.exit(0); };
 const decide = (permissionDecision, permissionDecisionReason) => answer({ hookSpecificOutput: { hookEventName: event, permissionDecision, permissionDecisionReason } });
 const openClient = () => { try { return fs.readFileSync(session, 'utf8'); } catch { return undefined; } };
 const file = (client, ...parts) => path.join(root, 'clients', client, ...parts);
+const readClient = (client) => JSON.parse(fs.readFileSync(file(client, 'client.json'), 'utf8').replace(/^\uFEFF/, ''));
+const family = (client) => readClient(client).branchOf ?? client;   // Contoso and its branch Contoso-UAT belong together
 
 if (event === 'PostToolUse' && tool.endsWith('__open_client')) {
     const client = fs.readdirSync(path.join(root, 'clients')).find((n) => n.toLowerCase() === String(args.client).toLowerCase());
-    if (client && !openClient()) {
+    if (client && (!openClient() || family(client) === family(openClient()))) {
         fs.mkdirSync(sessions, { recursive: true });
         fs.writeFileSync(session, client);
     }
@@ -38,10 +40,10 @@ if (event === 'PostToolUse' && tool.endsWith('__open_client')) {
     }
     const current = openClient();
     if (!current) decide('deny', `Call open_client with ${client} first.`);
+    if (current.toLowerCase() !== client.toLowerCase() && family(client) === family(current)) decide('deny', `This conversation is on ${current}. Call open_client with ${client} to move to that branch.`);
     if (current.toLowerCase() !== client.toLowerCase()) decide('deny', `This conversation works on ${current}. Work on ${client} needs its own conversation.`);
     if (rest[0].toLowerCase() !== 'src') decide('deny', `Only ${file(client, 'src')} can be edited. The rest is generated.`);
-    const config = JSON.parse(fs.readFileSync(file(client, 'client.json'), 'utf8').replace(/^\uFEFF/, ''));
-    const locked = [].concat(config.readOnly ?? []).find((p) => p.toLowerCase() === rest[2]?.toLowerCase());
+    const locked = [].concat(readClient(client).readOnly ?? []).find((p) => p.toLowerCase() === rest[2]?.toLowerCase());
     if (locked) decide('deny', `${locked} is read-only for this client. Extend it from a writable package.`);
     // The source is outside the folder of the conversation. Whoever accepts edits there accepts them for the client they opened.
     if (input.permission_mode === 'acceptEdits') decide('allow', `Source of ${client}, the client of this conversation`);

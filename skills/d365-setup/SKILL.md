@@ -38,11 +38,12 @@ Ask in one message for what is missing: the name, the exact Dynamics version, th
 
 1. `add_client`. If the version is missing it lists the files to download.
 2. `sign_in_azure_devops`. Tell the user first: a window opens, they create a token with the account this client gave them and paste it there.
-3. If the user does not know the branch, find it with `browse_azure_devops`: it is the folder that contains `Metadata`. If there are several, ask which one is for development.
+3. If the user does not know the branch, find it with `browse_azure_devops`: it is the folder that contains `Metadata`. If there are several, ask which one is for development, and whether the user also does the merges into the next one, such as UAT. Development alone is the normal case.
 4. `get_latest` with the branch and `preview`. Tell the user that it creates a private workspace named `cockpit-<client>` on the server, which the administrators can see. Then `get_latest` without preview.
 5. `set_packages` without packages lists what is there, in order. Propose which ones are third-party from publisher and layer, and let the user confirm. Then call it again with the choice.
 6. `prepare_client`, about 10 minutes the first time.
-7. `open_client`, when the user wants to start.
+7. Only if the user does the merges: `add_branch` for the other branch, then `get_latest` and `prepare_client` on the new name. It can also be added later. It takes its own folder and local database.
+8. `open_client`, when the user wants to start.
 
 ## 4. Update a client
 

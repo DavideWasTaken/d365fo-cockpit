@@ -48,6 +48,44 @@ function Assert-Workspace {
     if (Compare-Object $found $expected) { throw "Unexpected mappings in ${workspace}: $($found -join ' | ')" }
 }
 
+# The pending changes of the workspace, as TF.exe lists them.
+function Get-Changes {
+    Invoke-Tf (@('status') + @($maps.Values) + @('/recursive', '/format:xml'))
+    $text = $tfOutput -join "`n"
+    $start = $text.IndexOf('<')
+    if ($start -lt 0) { return }
+    $status = [xml]$text.Substring($start)
+    $found = $status.SelectNodes("//*[local-name()='PendingChange']")
+    if (-not $found.Count -and $status.DocumentElement.HasChildNodes) { throw 'TF.exe listed the pending changes in an unknown format. Nothing was sent.' }
+    $found
+}
+
+# The same, after adding new and deleted files and dropping what the X++ tools left. This stays on the PC.
+function Get-PendingChanges {
+    $folders = @($maps.Values)
+    # New and deleted files are only candidates until they are promoted. This stays on the PC.
+    Invoke-Tf (@('reconcile', '/promote', '/adds', '/deletes', '/recursive') + $folders) -Allowed 0, 1
+    $changes = @(Get-Changes)
+    # The X++ tools can create their service folders again while this runs. TF.exe would send them, and keeps them in the list even when they are gone.
+    $real = @($changes | Where-Object { $_.type -ne 'Folder' -and $_.item -notlike '*/XppMetadata/*' } | ForEach-Object { $_.item })
+    $noise = @($changes | Where-Object { $folder = "$($_.item)/"; $_.chg -match '\bAdd\b' -and $real -notcontains $_.item -and
+        -not ($real | Where-Object { $_.StartsWith($folder, [StringComparison]::OrdinalIgnoreCase) }) } | ForEach-Object { $_.item })
+    if ($noise) {
+        for ($i = 0; $i -lt $noise.Count; $i += 50) { Invoke-Tf (@('undo') + $noise[$i..[math]::Min($i + 49, $noise.Count - 1)]) -Allowed 0, 1, 100 }
+        $changes = @(Get-Changes)
+        if ($changes | Where-Object { $noise -contains $_.item }) { throw 'Service folders of the X++ tools are still in the pending changes. Nothing was sent.' }
+    }
+    $changes
+}
+
+# Turns paths given by a person, full or under Metadata, into server paths of the client's branch.
+function ConvertTo-BranchPath([string[]]$Paths) {
+    @($Paths -split ',' | Where-Object { $_.Trim() } | ForEach-Object {
+        $file = $_.Trim().Replace('\', '/') -replace ('^' + [regex]::Escape("$clientDir\src\".Replace('\', '/'))), ''
+        "$($cfg.tfvc.branch)/$(if ($file -match '^(Metadata|Projects)/') { $file } else { "Metadata/$file" })"
+    })
+}
+
 # Calls the REST API of the client's project, or of its whole organization. $Path starts after "_apis/".
 function Invoke-Api([string]$Path, [string]$Method = 'Get', $Body, [string]$ContentType = 'application/json', [switch]$Organization) {
     $token = Get-Token

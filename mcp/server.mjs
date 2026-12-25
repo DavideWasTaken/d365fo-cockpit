@@ -27,6 +27,8 @@ const clientNames = () => listFolder(path.join(root, 'clients')).filter((n) => h
 const versions = () => listFolder(path.join(root, 'versions'));
 const readClient = (name) => JSON.parse(fs.readFileSync(path.join(clientDir(name), 'client.json'), 'utf8').replace(/^\uFEFF/, ''));
 
+const family = (name) => readClient(name).branchOf ?? name;   // Contoso and its branch Contoso-UAT belong together
+
 let open;          // the client of this conversation
 let xpp;           // connection to that client's d365fo-mcp server
 let xppTools = [];
@@ -37,7 +39,7 @@ const writers = new Set(['d365fo_file', 'generate_object', 'labels']);
 function findClient(name) {
     const found = clientNames().find((n) => n.toLowerCase() === String(name).toLowerCase());
     if (!found) throw new Error(`There is no client "${name}". Clients: ${clientNames().join(', ') || 'none yet'}. Ask the user which one, or add it with add_client.`);
-    if (open && found !== open) throw new Error(`This conversation works on ${open}. To keep clients apart, ask the user to open a new conversation for ${found}.`);
+    if (open && family(found) !== family(open)) throw new Error(`This conversation works on ${open}. To keep clients apart, ask the user to open a new conversation for ${found}.`);
     return found;
 }
 
@@ -59,6 +61,19 @@ async function connect(name) {
     connection.onclose = () => { if (xpp === connection) xpp = undefined; };
 }
 
+// The X++ server follows its own writes only. After any other change of the source, its index is brought up to date here.
+async function refreshIndex(name) {
+    if (!xpp || open !== name) return `${name} : the X++ index follows when the client is opened or prepared`;
+    const source = path.join(clientDir(name), 'src', 'Metadata');
+    const models = [].concat(readClient(name).packages ?? []).flatMap((p) => listFolder(path.join(source, p, 'Descriptor')).filter((f) => f.endsWith('.xml'))
+        .map((f) => /<Name>([^<]+)<\/Name>/.exec(fs.readFileSync(path.join(source, p, 'Descriptor', f), 'utf8'))?.[1]).filter(Boolean));
+    for (const model of models) {
+        const r = await xpp.callTool({ name: 'update_symbol_index', arguments: { model } }, undefined, { timeout: 600_000 });
+        if (r.isError) return `${name} : the X++ index of ${model} was not updated, call prepare_client. ${r.content?.[0]?.text ?? ''}`;
+    }
+    return `${name} : X++ index up to date`;
+}
+
 async function disconnect() {
     const connection = xpp;
     xpp = undefined;
@@ -77,6 +92,8 @@ function describe(name) {
         has(name, 'run', 'database-ready') ? 'Local test database: ready' : 'Local test database: none, so tests cannot run',
         c.tfvc?.branch ? `Azure DevOps: ${c.tfvc.collection} ${c.tfvc.branch}${has(name, 'token.dat') ? '' : ', not signed in: call sign_in_azure_devops before work_items or check_in'}`
             : 'Azure DevOps: not linked, so get_latest, work_items and check_in are off',
+        ...(c.tfvc?.mergeFrom ? [`This is a branch of ${c.branchOf}. It receives merges from ${c.tfvc.mergeFrom}: follow the merge-branches skill.`] : []),
+        ...clientNames().filter((n) => n !== name && family(n) === family(name)).map((n) => `Other branch of the same client: ${n}, ${readClient(n).tfvc.branch}. open_client moves there.`),
         ...(has(name, 'build', 'needs-build') || (has(name, 'build', 'needs-test') && has(name, 'run', 'database-ready')) ? ['The source holds earlier changes that were not built and tested yet.'] : []),
         '',
         'Rules: look names up with the X++ tools before writing them. Extend Microsoft code, never change it. Never read or copy code of another client.',
@@ -165,6 +182,12 @@ const tools = [
         },
     },
     {
+        name: 'add_branch',
+        description: 'Adds a second branch of a client, such as UAT, as a working copy named <client>-<name>, with its own source, workspace and local database. Only when the user does the merges into that branch: many clients need just the development branch. Then get_latest and prepare_client on the new name.',
+        input: { client: text('The client that has the source branch, usually development'), name: text('Short name, for example UAT'), branch: text('TFVC folder of the new branch, for example $/ERP/Trunk/UAT') }, required: ['client', 'name', 'branch'],
+        run: ({ client, name, branch }) => startJob('new branch', [{ script: 'add-branch', values: { Client: findClient(client), Name: name, Branch: branch } }]),
+    },
+    {
         name: 'sign_in_azure_devops',
         description: 'Opens a window on the user\'s screen where they paste the Azure DevOps token of this client. The token is checked, encrypted by Windows and never shown to you. Never ask for it in chat.',
         input: { client: clientInput }, required: ['client'],
@@ -183,7 +206,10 @@ const tools = [
         name: 'get_latest',
         description: 'Gets the latest X++ source of a client from Azure DevOps. It never sends anything, and keeps local edits. Preview first, and show it to the user. Afterwards call prepare_client.',
         input: { client: clientInput, branch: text('Only the first time: TFVC folder that contains Metadata'), preview: flag('Only show what would change. The first time it also creates a private workspace on the server') }, required: ['client'],
-        run: ({ client, branch, preview }) => startJob('get latest', [{ script: 'get-latest', values: { Client: findClient(client), Branch: branch, Preview: preview === true } }]),
+        run: ({ client, branch, preview }) => {
+            const name = findClient(client);
+            return startJob('get latest', [{ script: 'get-latest', values: { Client: name, Branch: branch, Preview: preview === true } }, ...(preview === true ? [] : [() => refreshIndex(name)])]);
+        },
     },
     {
         name: 'set_packages',
@@ -206,7 +232,7 @@ const tools = [
     },
     {
         name: 'open_client',
-        description: 'Connects this conversation to one client and adds the X++ tools that read and write its code. Call it first for any X++ work, when the user names a client. A conversation keeps its client until the end.',
+        description: 'Connects this conversation to one client and adds the X++ tools that read and write its code. Call it first for any X++ work, when the user names a client. A conversation keeps its client until the end, but can move between the branches of that client.',
         input: { client: clientInput }, required: ['client'],
         run: async ({ client }) => {
             const name = findClient(client);
@@ -215,6 +241,7 @@ const tools = [
                 !has(name, 'mcp', 'data', 'xpp-metadata.db') && 'it is not prepared: prepare_client',
             ].filter(Boolean);
             if (missing.length) throw new Error(`${name} is not ready. ${missing.join('. ')}.`);
+            if (open !== name) await disconnect();   // another branch of the same client
             if (!xpp) await connect(name);
             open = name;
             await server.sendToolListChanged();
@@ -227,7 +254,7 @@ const tools = [
         input: { tests: list('Only these test classes, while you fix one. Leave out to run them all, which a finished change needs') },
         run: ({ tests: only }) => {
             const Client = openClient();
-            const steps = [{ script: 'build', values: { Client, Changed: true } }];
+            const steps = [...(has(Client, 'build', 'needs-build') ? [() => refreshIndex(Client)] : []), { script: 'build', values: { Client, Changed: true } }];
             if (has(Client, 'run', 'packages')) steps.push({ script: 'sync-database', values: { Client, Changed: true } }, { script: 'run-tests', values: { Client, Tests: only } });
             else steps.push(() => `${Client} : NOT TESTED, it has no local database`);
             return startJob('build and test', steps);
@@ -250,9 +277,23 @@ const tools = [
         run: ({ search }) => startJob('work items', [{ script: 'tasks', values: { Client: openClient(), Search: search } }]),
     },
     {
+        name: 'merge',
+        description: 'Brings changes of another branch into the branch of the open client, on this PC only: check_in sends them later. Follow the merge-branches skill. list: changesets not merged yet, or only those of a work item. apply: merges the changesets the user chose. resolved: closes the conflict of files you edited. undo: discards the merge and every pending change, so ask the user first.',
+        input: {
+            action: { type: 'string', enum: ['list', 'apply', 'resolved', 'undo'] }, workItem: { type: 'integer', minimum: 1, description: 'With list: only its changesets' },
+            changesets: { type: 'array', items: { type: 'integer', minimum: 1 }, description: 'With apply: chosen by the user' }, files: list('With resolved: the files whose conflict is settled'),
+            takeSource: flag('With resolved: take the file of the other branch as it is, instead of the one on this PC'), from: text('Another source branch, for example $/ERP/Trunk/UAT to bring a hotfix back. Default: the branch this one was made from'),
+        },
+        required: ['action'],
+        run: ({ action, workItem, changesets, files, takeSource, from }) => startJob(`merge ${action}`, [
+            { script: 'merge', values: { Client: openClient(), Action: action, WorkItem: workItem, Changesets: changesets, Files: files, TakeSource: takeSource === true, From: from } },
+            ...(action === 'list' ? [] : [() => refreshIndex(openClient())]),
+        ]),
+    },
+    {
         name: 'check_in',
         description: 'Checks in one change of the open client and links it to a work item, in two steps. Only the given files are sent. Without code it sends nothing: it shows files, work item, action, comment and test result, writes the differences to a file, and gives a code. Read the differences, show the user the list with one line per file about what changes in it, and only after a clear yes call it again with the code.',
-        input: { files: list('Every file of this change and nothing else, for example ContosoExt/ContosoExt/AxClass/CreditCheck.xml. Include label files and test classes that belong to it'), workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' }, action: { type: 'string', enum: ['associate', 'resolve'], description: 'Chosen by the user. associate only links the work item. resolve also moves it to the state its process sets for a check-in' }, comment: text('Agreed with the user'), code: text('From the preview, only after the user\'s yes') }, required: ['files', 'workItem', 'action', 'comment'],
+        input: { files: list('Every file of this change and nothing else, for example ContosoExt/ContosoExt/AxClass/CreditCheck.xml. Include label files and test classes that belong to it. Leave out after a merge: its files always go together'), workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' }, action: { type: 'string', enum: ['associate', 'resolve'], description: 'Chosen by the user. associate only links the work item. resolve also moves it to the state its process sets for a check-in' }, comment: text('Agreed with the user'), code: text('From the preview, only after the user\'s yes') }, required: ['workItem', 'action', 'comment'],
         run: ({ files, workItem, action, comment, code }) => {
             const Client = openClient();
             const send = { script: 'check-in', values: { Client, Files: files, WorkItem: workItem, Action: action, Comment: comment, Code: code } };
@@ -274,7 +315,7 @@ const definition = (t) => ({
 const server = new Server({ name: 'd365fo-cockpit', version: '1.0.0' }, {
     capabilities: { tools: { listChanged: true } },
     instructions: `Dynamics 365 F&O (X++) development for several clients on this PC. Clients now: ${clientNames().join(', ') || 'none'}.
-When the user names a client and asks for a change, call open_client, then follow the xpp-change skill.
+When the user names a client and asks for a change, call open_client, then follow the xpp-change skill. To move changes between branches, such as development and UAT, follow the merge-branches skill.
 For a new PC, a new Dynamics version or a new client, follow the d365-setup skill and start from status.
 A tool that says "still running" goes on by itself: tell the user and call progress.`,
 });

@@ -50,6 +50,17 @@ The first `get-latest.ps1` creates a private workspace named `cockpit-Contoso` o
 
 The token typed in `sign-in.ps1` is encrypted by Windows and used for this client only. It needs *Code: read and write* and *Work Items: read and write*. With read permissions only, everything works except the check-in.
 
+**Only if you also do the merges**, add the other branch as a second working copy. Without it, the client simply has its development branch:
+
+```powershell
+.\scripts\add-branch.ps1 -Client Contoso -Name UAT -Branch '$/ERP/Trunk/UAT'
+.\scripts\get-latest.ps1 -Client Contoso-UAT
+.\scripts\prepare-client.ps1 -Client Contoso-UAT
+.\scripts\merge.ps1 -Client Contoso-UAT
+```
+
+The last line lists what is not merged yet and changes nothing. `merge.ps1` explains the rest at its top.
+
 ## Dynamics in the browser
 
 Optional: builds and tests do not need it. Microsoft's own web site runs in IIS Express, with the client's build and the client's database, and refuses connections from any other computer.

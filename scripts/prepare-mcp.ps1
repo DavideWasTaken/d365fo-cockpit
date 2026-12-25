@@ -71,13 +71,22 @@ if (-not $cfg.PSObject.Properties['mcpPort']) {
 $writable = @($cfg.packages | Where-Object { $cfg.readOnly -notcontains $_ })
 if (-not $writable) { throw "Every package of $Client is read-only." }
 
+# A package can hold several models, with names of their own, and the index goes by model.
+function Get-Models([string[]]$Packages) {
+    foreach ($p in $Packages) {
+        Get-ChildItem "$clientDir\src\Metadata\$p\Descriptor\*.xml" | ForEach-Object { ([xml](Get-Content -LiteralPath $_.FullName -Raw)).AxModelInfo.Name }
+    }
+}
+$writableModels = @(Get-Models $writable)
+if (-not $writableModels) { throw "$Client : no model descriptor in $($writable -join ', ')." }
+
 $start = Get-Date
 $dir = "$clientDir\mcp"
 Update-PackagesFolder "$clientDir\PackagesLocalDirectory"
 Write-Config $dir "$clientDir\PackagesLocalDirectory" 'custom' @{
-    packages  = @($cfg.packages)
+    packages  = @(@($cfg.packages) + @(Get-Models $cfg.packages) | Select-Object -Unique)
     server    = @{ port = $cfg.mcpPort; host = '127.0.0.1' }
-    workspace = @{ modelName = $writable[-1]; models = $writable }   # the only packages the server may write to
+    workspace = @{ modelName = $writableModels[-1]; models = $writableModels }   # the only models the server may write to
 }
 # A server that was killed leaves -wal files. Next to a fresh copy they would corrupt it, so the old index goes first.
 try { Remove-Item "$dir\data\*.db*" } catch { throw "The index of $Client is in use. Another conversation has this client open: close it first." }

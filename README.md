@@ -16,23 +16,27 @@ The Microsoft side of Dynamics is stored once per version and shared. On top of 
 ## How it works
 
 ```mermaid
-flowchart TB
-    ms["Shared Microsoft Dynamics, one copy per version<br/>compiler, standard source, programs that run Dynamics"]
+flowchart LR
+    ms[("Microsoft files<br/>one copy per version")]
     subgraph A["Client A"]
-        direction TB
-        ca["Claude session A"] --> ma["MCP server A"] --> sa["Custom X++ of A"] --> ba["Local build"]
-        ba -.-> ta["Test environment A<br/>shared Dynamics<br/>+ custom code of A"] -.-> da[("Database A")]
+        sa["X++ source"] --> ma["MCP server :3001"]
+        sa --> ba["Local build"]
+        ba -.-> ta["Test environment<br/>shared Dynamics + build of A<br/>+ database of A"]
     end
     subgraph B["Client B"]
-        direction TB
-        cb["Claude session B"] --> mb["MCP server B"] --> sb["Custom X++ of B"] --> bb["Local build"]
-        bb -.-> tb["Test environment B<br/>shared Dynamics<br/>+ custom code of B"] -.-> db[("Database B")]
+        sb["X++ source"] --> mb["MCP server :3002"]
+        sb --> bb["Local build"]
+        bb -.-> tb["Test environment<br/>shared Dynamics + build of B<br/>+ database of B"]
     end
     ms --> A
     ms --> B
+    ma --> ca["Claude session A"]
+    mb --> cb["Claude session B"]
+    ta -. "test results" .-> ca
+    tb -. "test results" .-> cb
 ```
 
-Dotted lines are in progress. Test results go back to the same Claude session, which fixes the code and tries again.
+Dotted lines are in progress.
 
 | | Shared by clients on the same version | Separate for each client |
 |---|---|---|

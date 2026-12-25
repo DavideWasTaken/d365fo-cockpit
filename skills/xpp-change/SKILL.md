@@ -22,7 +22,8 @@ Read the objects you will touch with the X++ tools (`search`, `get_object_info`,
 
 - Make the smallest change that satisfies the checks. Prefer Chain of Command and event handlers.
 - Write with `d365fo_file`, `generate_object` and `labels`. A direct edit works only below the client's `src` folder: call `update_symbol_index` with the `model` after it.
-- Keep the naming already used in the package. Put every user text in a label.
+- Choose the model yourself, do not ask: the one that already holds the objects of this feature or extends the same standard object, otherwise the one whose dependencies fit. Give it as `modelName`, because the default is only the last writable model. Say which one you chose.
+- Choose the names yourself too: look at the prefix of the existing objects of that model and follow it. Put every user text in a label.
 - Keep the business rule in a class method that needs no database when you can, and cover it with SysTest methods, including the boundary values.
 - When you fix a defect, write the test that shows it first.
 - If a write is refused, do not work around it. Read the reason: the package is probably read-only.

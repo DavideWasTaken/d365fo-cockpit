@@ -45,7 +45,7 @@ export async function readJob() {
     await Promise.race([current.finished, new Promise((r) => { timer = setTimeout(r, waitMs); })]);
     clearTimeout(timer);
     const lines = current.output.replace(/\r/g, '').trimEnd().split('\n');
-    const output = (lines.length > 80 ? ['...', ...lines.slice(-80)] : lines).join('\n');
+    const output = (lines.length > 200 ? ['...', ...lines.slice(-200)] : lines).join('\n');
     const seconds = Math.round((Date.now() - current.started) / 1000);
     if (!current.done) return { text: `${output}\n\n"${current.name}" is still running after ${seconds} s. Tell the user, then call progress.` };
     return { text: `${output}\n\n"${current.name}" ${current.failed ? 'FAILED' : 'finished'} after ${seconds} s.`, failed: current.failed };

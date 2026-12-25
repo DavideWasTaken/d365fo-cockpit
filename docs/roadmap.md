@@ -8,7 +8,7 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 |---|---|---|
 | 0. Foundation | Scripts and fictitious clients | Done |
 | 1. MCP | One Claude Code plugin for setup, clients, changes, tests and check-in. Each conversation is limited to one client | Done with fictitious clients |
-| 2. Get latest | One Azure DevOps organization, account and workspace per client | In progress: tried on a simulated server, still to try on real test projects |
+| 2. Get latest | One Azure DevOps organization, account and workspace per client | Done on a local Azure DevOps Server. Still to try on the cloud service |
 | 3. Local tests | Database and SysTest for each client, on the shared Dynamics programs, with no web site or sign-in | Done with a fictitious client |
 | 3b. Dynamics in the browser | Open a client's forms in Chrome, with IIS Express and no Docker | Done with one fictitious client |
 | 4. Branch merges | Move changes between the branches of a client | In progress: design |
@@ -49,7 +49,7 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 
 | Task | In the cockpit |
 |---|---|
-| Get latest, pending changes, check-in, work items | Written, and tried on a simulated server only |
+| Get latest, pending changes, check-in, work items | Works on a local Azure DevOps Server. Not yet tried on the cloud service |
 | Write and review X++ | MCP server with Claude |
 | Build and fix compile errors | Works today |
 | Best practice checks | With builds |
@@ -64,8 +64,9 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 ## Known gaps
 
 - Edits to read-only packages and to other clients are refused by the MCP server and by the hooks. A shell command could still change them, so review the pending changes before a check-in.
-- Never tried on a real Azure DevOps server: get latest, the work item list and the check-in.
-- Asking a person before a check-in depends on Claude Code's permission prompt. In a mode that skips prompts, only the two-step code is left.
+- Never tried on the cloud service (dev.azure.com): there `TF.exe` signs in with the token, while a server on this PC uses the Windows user.
+- New Azure DevOps organizations have the creation of TFVC repositories turned off: Organization settings, Repositories. Existing repositories are not affected.
+- Asking a person before a check-in depends on Claude Code's hooks. Tried without a person present: the check-in was stopped in the default mode and in the one that skips permissions.
 - Only one client at a time can be open in the browser. Both would use `localhost`, so their sign-in cookies may collide.
 - In the browser, saving a customer shows a standard message about the `DunsNumberRecId` field. The cause was not investigated, and it did not stop the custom rule from running.
 - File storage is not simulated, so uploads, exports and Office documents may fail in the browser.

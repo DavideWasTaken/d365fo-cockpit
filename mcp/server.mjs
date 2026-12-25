@@ -251,11 +251,11 @@ const tools = [
     },
     {
         name: 'check_in',
-        description: 'Checks in the changes of the open client and links them to a work item, in two steps. Without code it sends nothing: it shows files, work item, comment and test result, and gives a code. Show that list to the user, and only after a clear yes call it again with the code.',
-        input: { workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' }, comment: text('Agreed with the user'), code: text('From the preview, only after the user\'s yes') }, required: ['workItem', 'comment'],
-        run: ({ workItem, comment, code }) => {
+        description: 'Checks in one change of the open client and links it to a work item, in two steps. Only the given files are sent. Without code it sends nothing: it shows files, work item, action, comment and test result, writes the differences to a file, and gives a code. Read the differences, show the user the list with one line per file about what changes in it, and only after a clear yes call it again with the code.',
+        input: { files: list('Every file of this change and nothing else, for example ContosoExt/ContosoExt/AxClass/CreditCheck.xml. Include label files and test classes that belong to it'), workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' }, action: { type: 'string', enum: ['associate', 'resolve'], description: 'Chosen by the user. associate only links the work item. resolve also moves it to the state its process sets for a check-in' }, comment: text('Agreed with the user'), code: text('From the preview, only after the user\'s yes') }, required: ['files', 'workItem', 'action', 'comment'],
+        run: ({ files, workItem, action, comment, code }) => {
             const Client = openClient();
-            const send = { script: 'check-in', values: { Client, WorkItem: workItem, Comment: comment, Code: code } };
+            const send = { script: 'check-in', values: { Client, Files: files, WorkItem: workItem, Action: action, Comment: comment, Code: code } };
             return startJob('check-in', code ? [send] : [{ script: 'build', values: { Client, Changed: true } }, send]);
         },
     },

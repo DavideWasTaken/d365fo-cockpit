@@ -22,7 +22,8 @@ function Connect-Tfvc {
     }
     if (-not $tf) { throw 'TF.exe not found: install Visual Studio Team Explorer 2022.' }
     $token = Get-Token
-    $script:login = @(if ($token) { "/login:token,$token" })
+    # With OAuth, TF.exe sends the token as it is. Without it, it can take the token for a Windows password. A test server on this PC uses the Windows user.
+    $script:login = @(if ($token -and $cfg.tfvc.collection -like 'https://*') { '/loginType:OAuth', "/login:.,$token" })
     $script:server = "/collection:$($cfg.tfvc.collection)"
     $script:maps = [ordered]@{
         "$($cfg.tfvc.branch)/Metadata" = "$clientDir\src\Metadata"

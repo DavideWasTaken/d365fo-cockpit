@@ -77,11 +77,17 @@ Never say something is tested when it was only built.
 
 Only for clients linked to Azure DevOps. Never start it by yourself, and never pick for the user.
 
-1. Call `work_items`, with `search` if the user named a topic. Then ask two things in one message: which work item, and which comment. Propose the work item that fits best, if there is one, and a comment of one line that says what changes for the business.
-2. Call `check_in` with the answers, without `code`. It sends nothing. Show the user the files, the work item, the comment and the test result. Point out the test classes: the user decides whether they go too.
-3. Ask for a clear yes to that list. "Looks good" about the code is not a yes to the check-in.
-4. After the yes, call `check_in` again with the `code`. If anything changed in between it refuses: show the new list and ask again.
-5. Report the changeset number, and whether the work item is linked.
+1. Call `work_items`, with `search` if the user named a topic. Then ask three things in one message: which work item, whether to associate it (only the link) or resolve it (it also changes state, for example to Closed), and which comment. Propose the work item that fits best, if there is one, and a comment of one line that says what changes for the business.
+2. Call `check_in` with the answers, without `code`. In `files` put every file of this change and nothing else, labels and test classes included. It sends nothing. If it lists files that are NOT included, tell the user: they stay pending, and the build and the tests ran with them too. If one of them belongs to this change, add it and call again.
+3. Read `check-in.diff`, whose path is in the answer, then show the user this summary, written from the differences and not from memory:
+   - one line per file: its name, new, changed or deleted, and what changes in it in plain words
+   - the work item, what happens to its state, the comment and the test result
+   - which files are test classes: the user decides whether they go too
+
+   If every line of a file differs, its line endings changed: restore them, build again and start over.
+4. Ask for a clear yes to that list. "Looks good" about the code is not a yes to the check-in.
+5. After the yes, call `check_in` again with the same answers and the `code`. If anything changed in between it refuses: show the new summary and ask again.
+6. Report the changeset number, the files that were sent, whether the work item is linked, and its state.
 
 If the server refuses, because of a conflict, a policy or a gated build, report the message. Never bypass it, never merge, and never run `tf` yourself.
 

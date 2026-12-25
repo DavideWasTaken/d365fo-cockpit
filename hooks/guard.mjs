@@ -20,7 +20,7 @@ if (event === 'PostToolUse' && tool.endsWith('__open_client')) {
         fs.writeFileSync(session, client);
     }
 } else if (event === 'PreToolUse' && tool.endsWith('__check_in')) {
-    if (args.code) decide('ask', `Check in to Azure DevOps, work item ${args.workItem}: ${args.comment}`);
+    if (args.code) decide('ask', `Check in to Azure DevOps, ${args.action} work item ${args.workItem}: ${args.comment}`);
 } else if (event === 'Stop') {
     const client = openClient();
     if (!client || input.stop_hook_active) process.exit(0);

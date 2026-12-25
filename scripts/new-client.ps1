@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9.]+$')][string]$Version,
     [string[]]$Packages,   # custom packages, in dependency order
     [string[]]$ReadOnly,   # packages nobody may change here, such as third-party ones
-    [ValidatePattern('^https://(dev\.azure\.com/[^/\s]+|[^/\s]+\.visualstudio\.com)/?$')][string]$Collection,   # Azure DevOps organization
+    [ValidatePattern('^(https://(dev\.azure\.com/[^/\s]+|[^/\s]+\.visualstudio\.com)|http://localhost(:\d+)?(/[^/\s]+){1,2})/?$')][string]$Collection,   # Azure DevOps organization, or a test server on this PC
     [ValidatePattern('^\$/[^;*?"]+[^;*?"/]$')][string]$Branch   # TFVC folder that contains Metadata
 )
 $ErrorActionPreference = 'Stop'

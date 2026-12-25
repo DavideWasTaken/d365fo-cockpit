@@ -8,7 +8,7 @@
 # Sign in first with sign-in.ps1. Without a saved token, TF.exe uses the account signed in to Visual Studio for that organization.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client,
-    [ValidatePattern('^https://(dev\.azure\.com/[^/\s]+|[^/\s]+\.visualstudio\.com)/?$')][string]$Collection,
+    [ValidatePattern('^(https://(dev\.azure\.com/[^/\s]+|[^/\s]+\.visualstudio\.com)|http://localhost(:\d+)?(/[^/\s]+){1,2})/?$')][string]$Collection,
     [ValidatePattern('^\$/[^;*?"]+[^;*?"/]$')][string]$Branch,   # folder that contains Metadata and Projects
     [switch]$Preview
 )

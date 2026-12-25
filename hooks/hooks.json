@@ -1,0 +1,42 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|mcp__.*cockpit__check_in",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "n=\"${D365_ROOT:-C:/D365}/tools/node24/node.exe\"; if [ -x \"$n\" ]; then \"$n\" \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"; fi",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|mcp__.*cockpit__open_client",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "n=\"${D365_ROOT:-C:/D365}/tools/node24/node.exe\"; if [ -x \"$n\" ]; then \"$n\" \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"; fi",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "n=\"${D365_ROOT:-C:/D365}/tools/node24/node.exe\"; if [ -x \"$n\" ]; then \"$n\" \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\"; fi",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

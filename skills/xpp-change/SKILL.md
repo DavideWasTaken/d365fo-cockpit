@@ -1,0 +1,88 @@
+---
+name: xpp-change
+description: Make, fix or extend X++ code or metadata of a Dynamics 365 F&O client, build it, test it with SysTest and in the browser, repeat until everything passes, then propose the check-in. Use it for every request that names a client and changes X++ source, tables, forms, enums, labels, security or tests, to fix build errors or failing tests, to try a change by hand in Dynamics, and to check in.
+---
+
+# X++ change loop
+
+The tools come from the `cockpit` MCP server. Work through the steps in order. A change is finished only when step 7 is done. Step 8 needs the user's answer.
+
+## 1. Open the client and understand
+
+- Call `open_client` with the client the user named. If it says the client is not ready, follow the `d365-setup` skill first.
+- Restate the expected behaviour as checks: input, action, expected result. Include one case that must keep working as before. Show them to the user in a few lines and go on.
+- If the request is a failing build, build first and start from the real error.
+- Ask the user only when the business rule is unclear. Find technical facts yourself.
+
+## 2. Look up
+
+Read the objects you will touch with the X++ tools (`search`, `get_object_info`, `find_references`, `extension_info`): exact signatures, existing extensions of the same method, existing labels. If another extension already wraps the method, make sure both still work together.
+
+## 3. Change
+
+- Make the smallest change that satisfies the checks. Prefer Chain of Command and event handlers.
+- Write with `d365fo_file`, `generate_object` and `labels`. A direct edit works only below the client's `src` folder: call `update_symbol_index` with the `model` after it.
+- Keep the naming already used in the package. Put every user text in a label.
+- Keep the business rule in a class method that needs no database when you can, and cover it with SysTest methods, including the boundary values.
+- When you fix a defect, write the test that shows it first.
+- If a write is refused, do not work around it. Read the reason: the package is probably read-only.
+
+## 4. Build and test
+
+Call `build_and_test`. It builds what changed, updates the local database and runs every SysTest class of the writable packages. The check inside `d365fo_file` only proves that some names exist, so the build decides.
+
+- **Build error:** read the message and the source at that line, look up the real name or signature, fix the cause, and run it again.
+- **Best practice warning on an object you changed:** fix it. Leave warnings on other objects alone, and mention them only if they matter.
+- **A test fails:** find out whether the code or the test is wrong, against the checks from step 1.
+- **Never make it pass** by removing a check, weakening a test or deleting someone else's code. If an existing test no longer matches the request, ask the user.
+
+## 5. Try it in the browser
+
+Do this when the change touches what a user sees or does: a form, a field, a button, a message, a save. Do it also when the user asks. Skip it for logic that no form shows, and say so in the report. Only after step 4 is green.
+
+1. Call `dynamics` with `open`. It returns the address. After every new build call it again.
+2. Use Claude in Chrome (`mcp__claude-in-chrome__*` tools), in a new tab. In a terminal session it needs `claude --chrome`. If it is not available, give the user the steps to do by hand, and go on without claiming the result.
+3. If a sign-in page appears, stop and ask the user to sign in. Never type a password, and never accept a consent for them.
+4. Go through the checks from step 1 as a user would: open the form, type, press the buttons, read the message, save, reopen the record. Take a screenshot at each result.
+5. If something is wrong, go back to step 3.
+
+If another client's site is open, `dynamics` says so: ask the user before closing it.
+
+A missing currency, group or similar on the empty database is setup, not a defect: create what the form asks for and go on.
+
+## 6. Test data
+
+Each client has one local database, for SysTest and for the browser. It holds no client data, and nobody cleans it. So every try creates its own records, with new codes, for example `T` and the time (`T1542`), and never relies on records left by an earlier one. Never copy real customer data into it.
+
+## When to stop
+
+Stop and report to the user, with the error, when:
+
+- the same error survives two different fixes
+- five builds or five test runs have failed, or the same browser check failed three times
+- the fix needs a business decision or a read-only package
+
+## 7. Report
+
+Go through the checks from step 1 against the final code, one by one. If one does not hold, go back to step 3. Then tell the user, briefly:
+
+- what changed, with the files
+- build, best practice and SysTest results, with the numbers the tools printed
+- the browser checks, each with its result and screenshot
+- what was not tested. Reports, batch jobs, integrations, file upload and export are not checked locally: list what to try in the client's test environment
+
+Never say something is tested when it was only built.
+
+## 8. Check-in
+
+Only for clients linked to Azure DevOps. Never start it by yourself, and never pick for the user.
+
+1. Call `work_items`, with `search` if the user named a topic. Then ask two things in one message: which work item, and which comment. Propose the work item that fits best, if there is one, and a comment of one line that says what changes for the business.
+2. Call `check_in` with the answers, without `code`. It sends nothing. Show the user the files, the work item, the comment and the test result. Point out the test classes: the user decides whether they go too.
+3. Ask for a clear yes to that list. "Looks good" about the code is not a yes to the check-in.
+4. After the yes, call `check_in` again with the `code`. If anything changed in between it refuses: show the new list and ask again.
+5. Report the changeset number, and whether the work item is linked.
+
+If the server refuses, because of a conflict, a policy or a gated build, report the message. Never bypass it, never merge, and never run `tf` yourself.
+
+When the user has finished looking at the site, call `dynamics` with `close`.

@@ -2,7 +2,7 @@
 
 **Work on several Dynamics 365 Finance & Operations clients from one Windows PC, with no development VM.**
 
-The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build, its own [MCP](https://modelcontextprotocol.io) server and its own test environment, so an AI assistant such as Claude Code reads, changes and tests *that* client's customizations, and never mixes two clients.
+The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build and its own test environment. One plugin for [Claude Code](https://claude.com/claude-code) connects them: name a client and say what you need, from any folder, and Claude changes, builds and tests *that* client's code, and never mixes two clients.
 
 > [!NOTE]
 > Early stage. Build, MCP, local database, X++ tests and Dynamics in the browser work with fictitious clients on 10.0.45. Azure DevOps was tried on a simulated server only: see the [roadmap](docs/roadmap.md).
@@ -19,84 +19,91 @@ The Microsoft side of Dynamics is stored once per version and shared. On top of 
 
 **Limits today:** tried with fictitious clients on 10.0.45 only, never on a freshly installed PC. Source control is Azure DevOps with TFVC, not Git. The local database starts empty. Test and production environments, and Dynamics licenses, are still needed as before.
 
-## Install it with your AI agent
+## Install it
 
-Paste this into [Claude Code](https://claude.com/claude-code) on the PC you want to use. It installs what is missing, asks before each step that needs you, and ends with a working fictitious client.
+In a terminal, on the PC you want to use:
+
+```powershell
+claude plugin install d365fo-cockpit --marketplace DavideWasTaken/d365fo-cockpit
+```
+
+Inside Claude Code the same command starts with `/plugin install`.
+
+Restart Claude Code, then paste this. It installs what is missing, asks before each step that needs you, and ends with a working fictitious client.
 
 ```text
-Set up D365FO Cockpit on this Windows PC, so I can build and test
-Dynamics 365 F&O customizations without a development VM.
+Set up this PC with the d365-setup skill of D365FO Cockpit, so I can build
+and test Dynamics 365 F&O customizations without a development VM.
+Finish with the fictitious client DemoA: build it and run its tests.
 
-1. Clone https://github.com/DavideWasTaken/d365fo-cockpit into
-   C:\D365\cockpit, then read AGENTS.md and follow "Set up a PC".
-2. Run scripts\check-setup.ps1. It changes nothing and lists what is missing.
-3. Fix one missing item at a time, then run the check again.
-4. Finish with the fictitious client DemoA: build it and run its tests.
-
-Rules:
 - Before installing anything, tell me what it is, where it comes from and
   its license, and wait for my yes.
 - I download the LCS files myself. Give me the exact names and where to
   find them, then ask me for the folder.
-- Warn me before Windows asks for administrator rights.
 - Never ask for passwords or tokens in chat. I type them myself.
-- Ask if I want Dynamics in the browser. If so, guide me through the Entra
-  app, in my own company and never in a client's.
-- Do not connect to a real client until I confirm I have their permission.
-- If a step fails, show me the error and its cause. Never work around
-  licenses, sign-in or security settings.
+- Ask if I want Dynamics in the browser too.
+- If a step fails, show me the error and its cause.
 
 At the end, tell me what works, what is missing, and what to ask you next.
 ```
 
 What stays with you: downloading Microsoft's files from LCS, accepting licenses, confirming the Windows prompts and signing in.
 
-Another agent can follow the same instructions. The automatic checks after a change are written for Claude Code only.
+After that there is nothing to start by hand. Claude Code starts the MCP server with each conversation and stops it at the end. The database and Dynamics start only when a test needs them. After a restart of the PC, Windows asks once for your confirmation to start SQL Server.
+
+## Use it
+
+Say it in your own words, in any conversation:
+
+> Add Contoso as a new client, Dynamics 10.0.45, on dev.azure.com/contoso.
+
+> For Contoso, block sales orders above the credit limit.
+
+> Get the latest source of Contoso and tell me what changed.
+
+Claude connects the conversation to that client, changes the code, builds, tests and corrects itself until everything passes. If forms are involved it also tries the change in Chrome, as a user would. Then it asks which work item the change belongs to and which comment to use, shows the exact list of files, and checks in only after your yes.
+
+One conversation works on one client. For two clients, open two conversations.
 
 ## Requirements
 
 - Windows 10 or 11, about 45 GB free on an SSD for the first version and client, and 16 GB of memory or more
 - Visual Studio Build Tools 2022 with MSBuild, and Team Explorer 2022 for real clients
-- Claude Code and [Git for Windows](https://git-scm.com)
+- Claude Code 2.1.275 or later and [Git for Windows](https://git-scm.com)
+- [Claude in Chrome](https://claude.com/chrome), to let Claude try changes in the browser. In a terminal, start it with `claude --chrome`
 - Python 3.8 or later, and .NET SDK 8 or later to prepare a Dynamics version
 - Access to LCS, to download the Microsoft files with your own account
 
 Node.js, the MCP server, SQL Server Developer and the ODBC driver are installed by the scripts. Docker and the full IIS are not needed. IIS Express 10 and a Microsoft Entra app are needed only to open Dynamics in the browser.
 
-Every step by hand, including adding a real client and opening Dynamics in the browser: [docs/setup.md](docs/setup.md).
+Every step by hand, without the plugin: [docs/setup.md](docs/setup.md).
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    ms[("Microsoft files<br/>one copy per version")]
+    you["You, in Claude Code"] --> mcp["Cockpit MCP server<br/>one client per conversation"]
+    mcp --> A
+    mcp --> B
     subgraph A["Client A"]
-        sa["X++ source"] --> ma["MCP server :3001"]
-        sa --> ba["Local build"]
-        ba --> ta["Test environment<br/>shared Dynamics + build of A<br/>+ database of A"]
+        sa["X++ source<br/>and its index"] --> ba["Local build"] --> ta["Test environment<br/>shared Dynamics + build of A<br/>+ database of A"]
     end
     subgraph B["Client B"]
-        sb["X++ source"] --> mb["MCP server :3002"]
-        sb --> bb["Local build"]
-        bb --> tb["Test environment<br/>shared Dynamics + build of B<br/>+ database of B"]
+        sb["X++ source<br/>and its index"] --> bb["Local build"] --> tb["Test environment<br/>shared Dynamics + build of B<br/>+ database of B"]
     end
-    ms --> A
+    ms[("Microsoft files<br/>one copy per version")] --> A
     ms --> B
-    ma --> ca["Claude session A"]
-    mb --> cb["Claude session B"]
-    ta -- "test results" --> ca
-    tb -- "test results" --> cb
 ```
 
 | | Shared by clients on the same version | Separate for each client |
 |---|---|---|
 | Code | Microsoft standard source, compiler | Custom and third-party X++ |
-| AI assistant | Index of the standard | MCP server, index of the customizations |
+| AI assistant | Index of the standard | Index of the customizations, X++ tools |
 | Test environment | The programs that run Dynamics, its web site | Compiled custom code, database, test results, web address |
 
 The test environment is not a second copy of Dynamics. It is a folder of links to the shared Microsoft programs, plus the packages built from one client's code, running against that client's own database. That is how two clients can test different customizations at the same time on the same Microsoft files. A client on another version uses that version's copy.
 
-Everything that belongs to a client stays in that client's folder. MCP servers listen on `127.0.0.1` only.
+Everything that belongs to a client stays in that client's folder.
 
 ## What works today
 
@@ -105,7 +112,7 @@ Tried on 10.0.45 with two [fictitious clients](examples) that own a package with
 | Feature | Result |
 |---|---|
 | Local X++ build | Both clients build in parallel, 11 to 21 seconds per package |
-| Separate MCP servers | Two servers side by side. Each finds only its own customizations, and both find the standard |
+| Separate conversations | Each one finds only its client's customizations and the standard. A second client in the same conversation is refused |
 | Changes through MCP | A business rule was changed in one client, built, and the other client's files stayed untouched |
 | Agent loop | Two Claude Code sessions at once. One built a new rule and its tests, extending a read-only package instead of changing it. The other read two real compiler errors, fixed them and built again |
 | From one sentence to tested code | "Lower the limit for medium-risk customers to 5000": in 2 minutes Claude Code found the rule, changed it, added the boundary tests, built and passed all 6 tests |
@@ -113,33 +120,22 @@ Tried on 10.0.45 with two [fictitious clients](examples) that own a package with
 | Local database | A copy of Microsoft's empty database, synchronized with the client's code in about 7 minutes, once per client. Two clients can be prepared at the same time |
 | X++ tests | SysTest classes run in about 25 seconds, including one that saves and reads a custom field. No browser, no sign-in |
 | Dynamics in the browser | One fictitious client opened in Chrome, with its custom field on the customer form. Its custom rule stopped the save. Starts in about 20 seconds and uses about 1.8 GB of memory. Tests and builds run while it is open |
+| New client from a conversation | A fictitious client from nothing to ready in 9 minutes: packages, build, database, tests, index |
+| A field, from sentence to browser | "Add a Risk notes field, required for high-risk customers", said from an unrelated folder. Claude Code added field, rule and two tests, and all 6 passed. In Chrome the save was blocked without notes and worked with them. The browser steps were driven from a second conversation |
 | Broken rule | A limit was changed on purpose: the right test failed, with file and line, and passed again after the fix |
 | Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. **Tried on a simulated server only** |
 
 Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests and the browser, add 12 GB of Dynamics programs per version and about 2 GB of database per client.
 
-## Daily use
-
-Open Claude Code in this folder and say what you need:
-
-> I have to block sales orders above the credit limit for Contoso.
-
-Claude opens a window in Contoso's folder, with Contoso's MCP server, and the work continues there: it changes the code, builds, tests, and corrects itself until everything is green. Then it asks which work item the change belongs to and which comment to use, shows the exact list of files, and checks in only after your yes.
-
-For two clients, ask twice: each one has its own window. You can also open a client directly with `.\scripts\open-client.ps1 -Client Contoso`.
-
-Claude Code asks once per client to trust the folder and its MCP server.
-
 ## The agent loop
 
-`prepare-client.ps1` writes four things in each client's folder, so a request in plain words becomes a checked change:
+The plugin has three parts, so a request in plain words becomes a checked change:
 
 | Piece | Role |
 |---|---|
-| `.mcp.json` | Starts the MCP server of this client only |
-| `CLAUDE.md` | Facts about the client: version, writable packages, commands, limits |
-| Skill [`xpp-change`](client-template/skills/xpp-change/SKILL.md) | The method, loaded when X++ has to change |
-| `.claude/settings.json` | Hooks that send Claude back, once, if it tries to finish with a change that was not built and tested. Permissions that protect read-only packages and ask before a check-in |
+| MCP server [`cockpit`](mcp/server.mjs) | Sets up the PC and the clients, builds, tests, opens Dynamics, talks to Azure DevOps. Once a client is open, it adds the X++ tools of [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) for that client only |
+| Skills [`xpp-change`](skills/xpp-change/SKILL.md) and [`d365-setup`](skills/d365-setup/SKILL.md) | The method, loaded when it is needed |
+| [Hooks](hooks/guard.mjs) | Send Claude back, once, if it tries to finish with a change that was not built and tested. Refuse edits to Microsoft files, read-only packages and other clients. Ask a person before a check-in. When you let Claude Code accept edits, that covers the source of the open client too |
 
 ```mermaid
 flowchart LR
@@ -147,13 +143,15 @@ flowchart LR
     b -- "green" --> t["Update database,<br/>run SysTest"]
     b -- "error" --> l
     t -- "failed" --> l
-    t -- "green" --> d["Report"] --> q{"Work item,<br/>comment, yes?"}
+    t -- "green" --> w["Try it in Chrome<br/>when forms change"]
+    w -- "wrong" --> l
+    w -- "right" --> d["Report"] --> q{"Work item,<br/>comment, yes?"}
     q -- "yes" --> k["Check-in"]
 ```
 
 The loop stops and asks a person after five failed builds or test runs, or when the same error survives two different fixes.
 
-The check-in is always the user's decision. `check-in.ps1` first shows files, work item, comment and test result, and prints a code. It sends only with that code, which stops being valid if anything changes in between.
+The check-in is always the user's decision. The first call shows files, work item, comment and test result, and gives a code. Only that code sends them, and it stops being valid if anything changes in between.
 
 ## Folder layout
 
@@ -161,11 +159,11 @@ The check-in is always the user's decision. `check-in.ps1` first shows files, wo
 C:\D365\                      change it with the D365_ROOT variable
   versions\<version>\         Microsoft files and the standard index, shared
   clients\<name>\
-    client.json               version, packages, read-only packages, MCP port
-    CLAUDE.md  .mcp.json  .claude\   generated for Claude Code
+    client.json               version, packages, read-only packages, Azure DevOps branch
+    token.dat                 Azure DevOps token, encrypted by Windows for your user
     src\                      X++ source
     build\  out\              build output
-    mcp\                      MCP configuration and index
+    mcp\                      X++ index
     PackagesLocalDirectory\   junctions to the standard and custom packages
     run\                      test environment: links to the runtime, the web site and the build, logs
   sign-in.json                Entra identifiers for the browser, no secrets
@@ -181,7 +179,7 @@ This repository contains no client code, no Microsoft files and no credentials, 
 
 ## Credits
 
-- [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) (MIT), the MCP server used here, installed from npm and not modified
+- [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) (MIT), the X++ tools used here, installed from npm and not modified
 - [D365FinOps-DevOnDocker](https://github.com/celuxcwb/D365FinOps-DevOnDocker) (MIT), whose notes on running Dynamics outside a VM helped to build the local test environment
 
 ## License

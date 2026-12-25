@@ -85,6 +85,7 @@ foreach ($p in $Packages) {
         exit 1
     }
     [IO.File]::WriteAllText("$dir\good-build.txt", $fingerprint[$p])
+    [IO.File]::WriteAllText("$clientDir\build\needs-test", '')   # new code: earlier test results no longer count
     Write-Host "$Client / $p : ok, $seconds s (version $($cfg.version))"
 
     # MSBuild runs the Microsoft best practice check but does not fail on it, so the result is shown here.
@@ -96,6 +97,6 @@ foreach ($p in $Packages) {
     }
 }
 
-# The stop hook waits for this: every change made before the build started has now been built.
+# Every change made before the build started has now been built.
 $pending = Get-Item "$clientDir\build\needs-build" -ErrorAction SilentlyContinue
 if ($complete -and $pending -and $pending.LastWriteTime -lt $buildStart) { Remove-Item $pending }

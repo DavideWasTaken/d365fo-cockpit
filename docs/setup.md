@@ -1,6 +1,6 @@
 # Setup, step by step
 
-Most people let an AI agent do this, with the prompt in the [README](../README.md#install-it-with-your-ai-agent). These are the same steps by hand.
+The plugin does all this from a conversation: see the [README](../README.md#install-it). These are the same steps by hand.
 
 Run the commands in PowerShell, from the repository folder. At any point, `.\scripts\check-setup.ps1` lists what is ready and what is missing, with the command that fixes it.
 
@@ -31,19 +31,24 @@ Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurs
 .\scripts\prepare-client.ps1 -Client DemoA
 ```
 
-`prepare-client.ps1` builds the packages, creates the local database, runs the tests and prepares the MCP server. The first time for a client takes long, because Dynamics checks every table and view. After that, only what changed is updated: seconds for code, up to 3 minutes when a field is added to a central table such as customers.
+`prepare-client.ps1` builds the packages, creates the local database, runs the tests and prepares the X++ index. The first time for a client takes long, because Dynamics checks every table and view. After that, only what changed is updated: seconds for code, up to 3 minutes when a field is added to a central table such as customers.
 
-**4. Add a real client**, once it is authorized. Third-party packages go in `-Packages` too, and are named in `-ReadOnly`: they are built, but nobody can change them from here.
+**4. Add a real client**, once it is authorized. Third-party packages are built too, but nobody can change them from here.
 
 ```powershell
-.\scripts\new-client.ps1 -Name Contoso -Version 10.0.45 -Packages ContosoBase,ContosoExt,IsvTool -ReadOnly IsvTool
-.\scripts\get-latest.ps1 -Client Contoso -SignIn
-.\scripts\get-latest.ps1 -Client Contoso -Collection https://dev.azure.com/contoso -Branch '$/ERP/Trunk/Main' -Preview
+.\scripts\new-client.ps1 -Name Contoso -Version 10.0.45 -Collection https://dev.azure.com/contoso
+.\scripts\sign-in.ps1 -Client Contoso
+.\scripts\browse-source.ps1 -Client Contoso -Path '$/ERP'
+.\scripts\get-latest.ps1 -Client Contoso -Branch '$/ERP/Trunk/Main' -Preview
 .\scripts\get-latest.ps1 -Client Contoso
+.\scripts\set-packages.ps1 -Client Contoso
+.\scripts\set-packages.ps1 -Client Contoso -Packages ContosoBase,ContosoExt,IsvTool -ReadOnly IsvTool
 .\scripts\prepare-client.ps1 -Client Contoso
 ```
 
-The token typed at `-SignIn` is encrypted by Windows and used for this client only. It needs *Code: read and write* and *Work Items: read and write*. With read permissions only, everything works except the check-in.
+The first `get-latest.ps1` creates a private workspace named `cockpit-Contoso` on the server, which its administrators can see. `set-packages.ps1` without packages lists what the source contains.
+
+The token typed in `sign-in.ps1` is encrypted by Windows and used for this client only. It needs *Code: read and write* and *Work Items: read and write*. With read permissions only, everything works except the check-in.
 
 ## Dynamics in the browser
 
@@ -66,6 +71,6 @@ Then, for any client:
 .\scripts\start-dynamics.ps1 -Client DemoA -Stop
 ```
 
-The first time, Windows asks for administrator rights twice: for a local certificate and for the performance counters Dynamics expects. Your user becomes the administrator of the client's local database. Run the command again after a build, because the site loads the code when it starts.
+The first time, Windows asks for administrator rights twice: for a local certificate and for the performance counters Dynamics expects. Your user becomes the administrator of the client's local database. Run the command again after a build, because the site loads the code when it starts. One client at a time can be open: for the browser every site is `localhost`, so two of them would share the sign-in cookies.
 
 The database starts empty, so a form may ask for basic data, such as a currency, before it saves.

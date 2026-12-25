@@ -1,0 +1,24 @@
+{
+  "name": "d365fo-cockpit",
+  "description": "Change, build and test Dynamics 365 F&O (X++) code of several clients on one Windows PC, without a development VM.",
+  "author": {
+    "name": "DavideWasTaken"
+  },
+  "homepage": "https://github.com/DavideWasTaken/d365fo-cockpit",
+  "repository": "https://github.com/DavideWasTaken/d365fo-cockpit",
+  "license": "MIT",
+  "keywords": [
+    "dynamics-365",
+    "finance-and-operations",
+    "xpp",
+    "mcp"
+  ],
+  "mcpServers": {
+    "cockpit": {
+      "command": "${D365_ROOT:-C:/D365}/tools/node24/node.exe",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/mcp/server.mjs"
+      ]
+    }
+  }
+}

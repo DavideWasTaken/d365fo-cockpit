@@ -1,0 +1,8 @@
+{
+  "name": "d365fo-cockpit",
+  "description": "D365FO Cockpit: Dynamics 365 F&O development for several clients, without a development VM.",
+  "owner": { "name": "DavideWasTaken" },
+  "plugins": [
+    { "name": "d365fo-cockpit", "source": "./", "description": "Change, build and test Dynamics 365 F&O (X++) code of several clients on one Windows PC." }
+  ]
+}

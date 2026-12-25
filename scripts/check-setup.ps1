@@ -3,9 +3,9 @@
 $ErrorActionPreference = 'Stop'
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 $script:missing = 0
-function Show-Check([string]$Name, [bool]$Ok, [string]$Fix) {
-    if (-not $Ok) { $script:missing++ }
-    Write-Host ("  {0,-8}{1}{2}" -f $(if ($Ok) { 'ok' } else { 'MISSING' }), $Name, $(if ($Ok) { '' } else { "  ->  $Fix" }))
+function Show-Check([string]$Name, [bool]$Ok, [string]$Fix, [switch]$Optional) {
+    if (-not $Ok -and -not $Optional) { $script:missing++ }
+    Write-Host ("  {0,-8}{1}{2}" -f $(if ($Ok) { 'ok' } elseif ($Optional) { '-' } else { 'MISSING' }), $Name, $(if ($Ok) { '' } else { "  ->  $Fix" }))
 }
 function Test-Command([string]$Name) { [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -17,7 +17,7 @@ $bridges = $versions -and -not ($versions | Where-Object { -not (Test-Path "$roo
 Write-Host 'This PC'
 Show-Check 'Git' (Test-Command git) 'install Git for Windows'
 Show-Check 'MSBuild' (& $found 'Microsoft.Component.MSBuild' 'MSBuild\Current\Bin\MSBuild.exe') 'install Visual Studio Build Tools 2022'
-Show-Check 'TF.exe, for real clients' (& $found 'Microsoft.VisualStudio.TeamExplorer' 'Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\TF.exe') 'install Visual Studio Team Explorer 2022'
+Show-Check 'TF.exe, for real clients' (& $found 'Microsoft.VisualStudio.TeamExplorer' 'Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\TF.exe') 'install Visual Studio Team Explorer 2022' -Optional
 Show-Check 'Python' (Test-Command python) 'install Python 3.8 or later'
 # Used once per Dynamics version, to build the MCP bridge. "dotnet" alone may be the runtime without the SDK.
 Show-Check '.NET SDK, to add a version' ($bridges -or ((Test-Command dotnet) -and [bool](dotnet --list-sdks))) 'install .NET SDK 8 or later'
@@ -27,9 +27,9 @@ Show-Check 'SQL Server and ODBC driver, for tests' ((Get-Service MSSQLSERVER -Er
 Show-Check 'Dynamics test runner setting' ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Dynamics\AX\Development' -ErrorAction SilentlyContinue).CompatibilityMode -eq '1') 'install-sql.ps1 -AcceptLicenses'
 
 Write-Host 'To open Dynamics in the browser, optional'
-Show-Check 'IIS Express' (Test-Path "$env:ProgramFiles\IIS Express\iisexpress.exe") 'install IIS Express 10'
-Show-Check 'sign-in settings' (Test-Path "$root\sign-in.json") 'see "Dynamics in the browser" in docs/setup.md'
-Show-Check 'performance counters' ([Diagnostics.PerformanceCounterCategory]::Exists('Microsoft Dynamics AX Forms Server')) 'start-dynamics.ps1 registers them'
+Show-Check 'IIS Express' (Test-Path "$env:ProgramFiles\IIS Express\iisexpress.exe") 'install IIS Express 10' -Optional
+Show-Check 'sign-in settings' (Test-Path "$root\sign-in.json") 'see "Dynamics in the browser" in docs/setup.md' -Optional
+Show-Check 'performance counters' ([Diagnostics.PerformanceCounterCategory]::Exists('Microsoft Dynamics AX Forms Server')) 'start-dynamics.ps1 registers them' -Optional
 
 if (-not $versions) { Show-Check 'a Dynamics version' $false 'add-version.ps1 -Version <version> -From <folder with the LCS files>' }
 foreach ($v in $versions) {
@@ -47,12 +47,12 @@ foreach ($file in Get-ChildItem "$root\clients\*\client.json" -ErrorAction Silen
     $d = $file.DirectoryName
     Write-Host "Client $($c.name), version $($c.version)"
     $fix = "prepare-client.ps1 -Client $($c.name)"
-    Show-Check 'source' (-not ($c.packages | Where-Object { -not (Test-Path "$d\src\Metadata\$_\Descriptor") })) "get-latest.ps1 -Client $($c.name)"
-    Show-Check 'build' ((-not (Test-Path "$d\build\needs-build")) -and -not ($c.packages | Where-Object { -not (Test-Path "$d\build\projects\$_\good-build.txt") })) "build.ps1 -Client $($c.name) -Changed"
+    Show-Check 'source' ($c.packages -and -not ($c.packages | Where-Object { -not (Test-Path "$d\src\Metadata\$_\Descriptor") })) "get-latest.ps1 and set-packages.ps1 -Client $($c.name)"
+    Show-Check 'build' ($c.packages -and (-not (Test-Path "$d\build\needs-build")) -and -not ($c.packages | Where-Object { -not (Test-Path "$d\build\projects\$_\good-build.txt") })) "build.ps1 -Client $($c.name) -Changed"
     Show-Check 'database, for tests' (Test-Path "$d\run\database-ready") $fix
-    Show-Check 'MCP server and Claude Code files' ((Test-Path "$d\.mcp.json") -and (Test-Path "$d\mcp\data\xpp-metadata.db")) $fix
-    if (-not $c.PSObject.Properties['tfvc']) { Write-Host '  note    no Azure DevOps branch: get latest, tasks and check-in are off' }
-    elseif (-not (Test-Path "$d\token.dat")) { Write-Host '  note    no token: tasks and check-in need get-latest.ps1 -SignIn' }
+    Show-Check 'X++ index' (Test-Path "$d\mcp\data\xpp-metadata.db") $fix
+    if (-not $c.tfvc.branch) { Write-Host '  note    no Azure DevOps branch: get latest, tasks and check-in are off' }
+    elseif (-not (Test-Path "$d\token.dat")) { Write-Host '  note    not signed in to Azure DevOps: tasks and check-in need sign-in.ps1' }
 }
 if (-not (Test-Path "$root\clients\*\client.json")) { Write-Host 'No clients yet: new-client.ps1' }
 Write-Host $(if ($missing) { "$missing missing" } else { 'Everything is ready' })

@@ -26,7 +26,10 @@ if ($Changed -and (Test-Path $ready)) {
     if ((Get-Item $ready).Length) { (Get-Content $ready -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $before[$_.Name] = $_.Value } }
     $different = @(@($schema.Keys) + @($before.Keys) | Sort-Object -Unique | Where-Object { $schema[$_] -ne $before[$_] })
     if (-not $different) { Write-Host "$Client : database already up to date"; exit 0 }
-    # Tables and views that exist can be synchronized alone. A deletion, a type or an enum can reach any table.
+    # A new data type can only be used by tables that changed with it, and those are in the list too.
+    $different = @($different | Where-Object { $before[$_] -or $_ -notlike 'AxEdt/*' })
+    if (-not $different) { Write-Host "$Client : database already up to date"; [IO.File]::WriteAllText($ready, ($schema | ConvertTo-Json)); exit 0 }
+    # Tables and views that exist can be synchronized alone. A deletion, a changed type or an enum can reach any table.
     if (-not ($different | Where-Object { -not $schema[$_] -or $_ -notmatch '^Ax(Table|TableExtension|View|ViewExtension|DataEntityView|DataEntityViewExtension)/' })) {
         $names = @($different | ForEach-Object { $_.Split('/')[1].Split('.')[0] } | Sort-Object -Unique)
         $options = @('-syncmode=partiallist', "-synclist=$($names -join ',')")

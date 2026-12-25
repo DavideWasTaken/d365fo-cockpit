@@ -1,7 +1,8 @@
 # Runs a client's Dynamics web site on this PC, in IIS Express. Only this PC can reach it. Close it with -Stop.
 # After a build, run it again: the site loads the code when it starts.
 #   .\start-dynamics.ps1 -Client Contoso
-param([Parameter(Mandatory)][string]$Client, [switch]$Stop, [string]$CertificateFor)
+# One client at a time: every site is "localhost" for the browser, so two of them would share the sign-in cookies.
+param([Parameter(Mandatory)][string]$Client, [switch]$Stop, [switch]$CloseOthers, [string]$CertificateFor)
 $ErrorActionPreference = 'Stop'
 $certName = 'CN=D365FO Cockpit local'
 if ($CertificateFor) {
@@ -24,7 +25,15 @@ $port = 44300 + ($cfg.mcpPort - 3000)
 $url = "https://localhost:$port/"
 $iis = "$env:ProgramFiles\IIS Express"
 
-$old = Get-CimInstance Win32_Process -Filter "Name = 'iisexpress.exe'" | Where-Object { $_.CommandLine -like "*$hostConfig*" }
+$sites = @(Get-CimInstance Win32_Process -Filter "Name = 'iisexpress.exe'" | Where-Object { $_.CommandLine -like "*$root\clients\*\run\iisexpress.config*" })
+$old = $sites | Where-Object { $_.CommandLine -like "*$hostConfig*" }
+$others = @($sites | Where-Object { $_.CommandLine -notlike "*$hostConfig*" })
+if ($others -and -not $Stop) {
+    $names = @($others | ForEach-Object { $_.CommandLine -replace '.*\\clients\\([^\\]+)\\run\\.*', '$1' }) -join ', '
+    if (-not $CloseOthers) { throw "$names is open in the browser. Close it first, or use -CloseOthers." }
+    $others | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Write-Host "$names : stopped"
+}
 if ($old) { Stop-Process -Id $old.ProcessId -Force; Wait-Process -Id $old.ProcessId -ErrorAction SilentlyContinue }
 if ($Stop) { Write-Host "$Client : stopped"; exit 0 }
 if (-not (Test-Path "$run\database-ready")) { throw "Run prepare-client.ps1 -Client $Client first." }

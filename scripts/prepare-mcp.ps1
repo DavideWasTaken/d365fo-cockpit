@@ -80,35 +80,7 @@ Write-Config $dir "$clientDir\PackagesLocalDirectory" 'custom' @{
     workspace = @{ modelName = $writable[-1]; models = $writable }   # the only packages the server may write to
 }
 # A server that was killed leaves -wal files. Next to a fresh copy they would corrupt it, so the old index goes first.
-try { Remove-Item "$dir\data\*.db*" } catch { throw "The index of $Client is in use. Close its MCP server or Claude Code session first." }
+try { Remove-Item "$dir\data\*.db*" } catch { throw "The index of $Client is in use. Another conversation has this client open: close it first." }
 Copy-Item "$standardIndex\data\*.db" "$dir\data" -Force
 Invoke-Index $dir
-# Claude Code opened in the client's folder gets this client's MCP server, rules and skill, and no other client's.
-$template = "$PSScriptRoot\..\client-template"
-$slash = { param($p) $p -replace '\\', '/' }
-[IO.File]::WriteAllText("$clientDir\.mcp.json", ([ordered]@{ mcpServers = @{ d365fo = [ordered]@{
-    command = & $slash $node
-    args    = @((& $slash "$root\tools\mcp\node_modules\d365fo-mcp\dist\index.js"))
-    env     = @{ D365FO_CONFIG = & $slash "$dir\d365fo-mcp.json" }
-} } } | ConvertTo-Json -Depth 5))
-$hook = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$(& $slash "$PSScriptRoot\build-hook.ps1")`" -Client $Client"
-$deny = @('Edit(/PackagesLocalDirectory/**)', 'Edit(/client.json)', 'Edit(/.claude/**)', 'Edit(/.mcp.json)') +
-    @($cfg.readOnly | Where-Object { $_ } | ForEach-Object { "Edit(/src/Metadata/$_/**)" }) +
-    @('build_d365fo_project', 'run_bp_check', 'run_systest_class' | ForEach-Object { "mcp__d365fo__$_" })   # they expect a development VM
-$settings = [ordered]@{
-    permissions = [ordered]@{ deny = $deny; ask = @('Bash(*check-in.ps1*-Code*)', 'PowerShell(*check-in.ps1*-Code*)') }   # a person confirms every check-in
-    hooks       = [ordered]@{
-        PostToolUse = @(@{ matcher = 'Edit|Write|mcp__d365fo__(d365fo_file|generate_object|labels)'; hooks = @(@{ type = 'command'; command = "$hook -Changed" }) })
-        Stop        = @(@{ hooks = @(@{ type = 'command'; command = $hook }) })
-    }
-}
-New-Item -ItemType Directory -Force "$clientDir\.claude\skills" | Out-Null
-[IO.File]::WriteAllText("$clientDir\.claude\settings.json", ($settings | ConvertTo-Json -Depth 8))
-$readOnlyText = if ($cfg.readOnly) { $cfg.readOnly -join ', ' } else { 'none' }
-$rules = [IO.File]::ReadAllText("$template\CLAUDE.md").Replace('{{client}}', $Client).Replace('{{version}}', $cfg.version)
-$rules = $rules.Replace('{{writable}}', $writable -join ', ').Replace('{{readOnly}}', $readOnlyText).Replace('{{scripts}}', (& $slash "$PSScriptRoot"))
-[IO.File]::WriteAllText("$clientDir\CLAUDE.md", $rules)
-$skill = "$clientDir\.claude\skills\xpp-change"
-if (-not (Test-Path $skill)) { New-Item -ItemType Junction -Path $skill -Value (Resolve-Path "$template\skills\xpp-change") | Out-Null }
-
-Write-Host "$Client : index ready in $([int]((Get-Date) - $start).TotalSeconds) s, port $($cfg.mcpPort)"
+Write-Host "$Client : index ready in $([int]((Get-Date) - $start).TotalSeconds) s"

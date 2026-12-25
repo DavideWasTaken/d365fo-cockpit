@@ -2,29 +2,24 @@
 # Read-only on the server: it never checks in. Local edits are kept, and conflicts are reported.
 #
 #   .\get-latest.ps1 -Client Contoso -Collection https://dev.azure.com/contoso -Branch '$/ERP/Trunk/Main'   first time
-#   .\get-latest.ps1 -Client Contoso -SignIn     saves this client's token, typed by you, encrypted by Windows
 #   .\get-latest.ps1 -Client Contoso -Preview    shows what would change
 #   .\get-latest.ps1 -Client Contoso
 #
-# Without a saved token, TF.exe uses the account signed in to Visual Studio for that organization.
+# Sign in first with sign-in.ps1. Without a saved token, TF.exe uses the account signed in to Visual Studio for that organization.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client,
     [ValidatePattern('^https://(dev\.azure\.com/[^/\s]+|[^/\s]+\.visualstudio\.com)/?$')][string]$Collection,
     [ValidatePattern('^\$/[^;*?"]+[^;*?"/]$')][string]$Branch,   # folder that contains Metadata and Projects
-    [switch]$SignIn,
     [switch]$Preview
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\azure-devops.ps1"
 
-if ($SignIn) {
-    Read-Host "Azure DevOps token of $Client (Code: read; for tasks and check-in also Code: write and Work Items: read and write)" -AsSecureString | ConvertFrom-SecureString | Set-Content $tokenFile
-    Write-Host "Token saved for $Client. Only this Windows user can decrypt it."
-    return
-}
-if ($Collection -and $Branch) {
-    if ($cfg.PSObject.Properties['tfvc']) { throw "$Client is already linked to $($cfg.tfvc.collection) $($cfg.tfvc.branch)." }
-    $cfg | Add-Member tfvc ([ordered]@{ collection = $Collection.TrimEnd('/'); branch = $Branch })
+if ($Branch -and $Branch -ne $cfg.tfvc.branch) {
+    if ($cfg.tfvc.branch) { throw "$Client is already linked to $($cfg.tfvc.collection) $($cfg.tfvc.branch)." }
+    $organization = if ($Collection) { $Collection.TrimEnd('/') } else { $cfg.tfvc.collection }
+    if (-not $organization) { throw "$Client has no Azure DevOps organization. Give it with -Collection." }
+    $cfg | Add-Member tfvc ([ordered]@{ collection = $organization; branch = $Branch }) -Force
     [IO.File]::WriteAllText("$clientDir\client.json", ($cfg | ConvertTo-Json))
 }
 Connect-Tfvc

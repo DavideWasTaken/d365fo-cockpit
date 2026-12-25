@@ -1,0 +1,302 @@
+// The one MCP server of D365FO Cockpit. Claude Code starts it with each conversation and stops it at the end.
+// It sets up the PC and the clients, and connects the conversation to one client: from then on it passes the
+// X++ tools of that client's own d365fo-mcp server through.
+import fs from 'node:fs';
+import https from 'node:https';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { startJob, readJob } from './jobs.mjs';
+
+const root = process.env.D365_ROOT || 'C:\\D365';
+const d365fo = path.join(root, 'tools', 'mcp', 'node_modules', 'd365fo-mcp', 'dist', 'index.js');
+const sdk = createRequire(d365fo);   // the MCP library comes with d365fo-mcp
+const load = (name) => import(pathToFileURL(sdk.resolve(`@modelcontextprotocol/sdk/${name}`)));
+const { Server } = await load('server/index.js');
+const { StdioServerTransport } = await load('server/stdio.js');
+const { Client } = await load('client/index.js');
+const { StdioClientTransport } = await load('client/stdio.js');
+const { ListToolsRequestSchema, CallToolRequestSchema } = await load('types.js');
+
+// --- Clients
+
+const clientDir = (name) => path.join(root, 'clients', name);
+const has = (name, ...parts) => fs.existsSync(path.join(clientDir(name), ...parts));
+const listFolder = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
+const clientNames = () => listFolder(path.join(root, 'clients')).filter((n) => has(n, 'client.json'));
+const versions = () => listFolder(path.join(root, 'versions'));
+const readClient = (name) => JSON.parse(fs.readFileSync(path.join(clientDir(name), 'client.json'), 'utf8').replace(/^\uFEFF/, ''));
+
+let open;          // the client of this conversation
+let xpp;           // connection to that client's d365fo-mcp server
+let xppTools = [];
+// These expect a development VM. build_and_test replaces them.
+const hidden = new Set(['build_d365fo_project', 'run_bp_check', 'run_systest_class']);
+const writers = new Set(['d365fo_file', 'generate_object', 'labels']);
+
+function findClient(name) {
+    const found = clientNames().find((n) => n.toLowerCase() === String(name).toLowerCase());
+    if (!found) throw new Error(`There is no client "${name}". Clients: ${clientNames().join(', ') || 'none yet'}. Ask the user which one, or add it with add_client.`);
+    if (open && found !== open) throw new Error(`This conversation works on ${open}. To keep clients apart, ask the user to open a new conversation for ${found}.`);
+    return found;
+}
+
+function openClient() {
+    if (!open) throw new Error('No client is open in this conversation. Call open_client first.');
+    return open;
+}
+
+async function connect(name) {
+    const transport = new StdioClientTransport({
+        command: process.execPath, args: [d365fo], stderr: 'ignore',
+        env: { ...process.env, D365FO_CONFIG: path.join(clientDir(name), 'mcp', 'd365fo-mcp.json') },
+    });
+    const connection = new Client({ name: 'd365fo-cockpit', version: '1.0.0' });
+    await connection.connect(transport);
+    const { tools } = await connection.listTools();
+    xpp = connection;
+    xppTools = tools.filter((t) => !hidden.has(t.name));
+    connection.onclose = () => { if (xpp === connection) xpp = undefined; };
+}
+
+async function disconnect() {
+    const connection = xpp;
+    xpp = undefined;
+    await connection?.close();
+}
+
+function describe(name) {
+    const c = readClient(name);
+    const readOnly = [].concat(c.readOnly ?? []);
+    const writable = [].concat(c.packages ?? []).filter((p) => !readOnly.includes(p));
+    return [
+        `Client ${name}, Dynamics ${c.version}`,
+        `Packages you may change: ${writable.join(', ')}`,
+        `Read-only packages: ${readOnly.join(', ') || 'none'}. Extend them from a writable package instead.`,
+        `Source: ${path.join(clientDir(name), 'src', 'Metadata')}`,
+        has(name, 'run', 'database-ready') ? 'Local test database: ready' : 'Local test database: none, so tests cannot run',
+        c.tfvc?.branch ? `Azure DevOps: ${c.tfvc.collection} ${c.tfvc.branch}${has(name, 'token.dat') ? '' : ', not signed in: call sign_in_azure_devops before work_items or check_in'}`
+            : 'Azure DevOps: not linked, so get_latest, work_items and check_in are off',
+        ...(has(name, 'build', 'needs-build') || (has(name, 'build', 'needs-test') && has(name, 'run', 'database-ready')) ? ['The source holds earlier changes that were not built and tested yet.'] : []),
+        '',
+        'Rules: look names up with the X++ tools before writing them. Extend Microsoft code, never change it. Never read or copy code of another client.',
+        'For any X++ change follow the xpp-change skill: change, build_and_test, browser check when forms are involved, then check_in after the user\'s yes.',
+    ].join('\n');
+}
+
+const markChanged = (name) => { for (const f of ['needs-build', 'needs-test']) fs.writeFileSync(path.join(clientDir(name), 'build', f), ''); };
+
+async function waitForSite(name) {
+    const url = `https://localhost:${41300 + readClient(name).mcpPort}/`;
+    for (const end = Date.now() + 150_000; Date.now() < end; await new Promise((r) => setTimeout(r, 1000))) {
+        const status = await new Promise((resolve) => {
+            const r = https.get(url, { rejectUnauthorized: false, timeout: 60_000 }, (a) => { a.resume(); resolve(a.statusCode); });
+            r.on('error', () => resolve(0));
+            r.on('timeout', () => r.destroy());
+        });
+        if (status >= 500) throw new Error(`${name} answers with error ${status} at ${url}. See ${path.join(clientDir(name), 'run', 'logs', 'web.log')}`);
+        if (status) return `${name} is open at ${url}. A form opens directly with ${url}?cmp=DAT&mi=<display menu item>.`;
+    }
+    throw new Error(`${name} did not answer at ${url} in time.`);
+}
+
+// --- Tools
+
+const text = (description) => ({ type: 'string', description });
+const list = (description) => ({ type: 'array', items: { type: 'string' }, description });
+const flag = (description) => ({ type: 'boolean', description });
+const clientInput = text('Client name');
+const lcsFiles = (v) => `Ask the user to download these from LCS, Shared asset library, into one folder, and to tell you the folder:
+- NuGet packages for ${v}: Microsoft.Dynamics.AX.Platform.CompilerPackage, and Microsoft.Dynamics.AX.Platform, Application1, Application2 and ApplicationSuite, each ending in .DevALM.BuildXpp
+- Application package: FinanceAndOperations_<build>_Application.zip
+- Asset type Model: "Microsoft Dynamics 365 Finance + Operations (on-premises), Version ${v} Empty Data.zip"
+Then call add_version.`;
+
+const tools = [
+    {
+        name: 'status', readOnly: true,
+        description: 'What is ready and what is missing on this PC, for each Dynamics version and each client, with the fix. Call it before any setup, and when something does not work.',
+        run: () => startJob('status', [{ script: 'check-setup' }]),
+    },
+    {
+        name: 'install_sql',
+        description: 'Installs SQL Server 2022 Developer and Microsoft ODBC Driver 17 for the local test databases. Windows asks for administrator rights: warn the user first.',
+        input: { licensesAccepted: flag('True only after the user has read and accepted both Microsoft licenses in this conversation') }, required: ['licensesAccepted'],
+        run: ({ licensesAccepted }) => {
+            if (licensesAccepted !== true) throw new Error('The user must accept the licenses of SQL Server 2022 Developer and ODBC Driver 17 first.');
+            return startJob('SQL Server setup', [{ script: 'install-sql', values: { AcceptLicenses: true } }]);
+        },
+    },
+    {
+        name: 'add_version',
+        description: 'Installs the Microsoft files of one Dynamics version, shared by every client on it, from the folder where the user downloaded them from LCS. Takes several minutes, once per version.',
+        input: { version: text('For example 10.0.45'), folder: text('Folder with the downloaded files') }, required: ['version', 'folder'],
+        run: ({ version, folder }) => startJob(`version ${version}`, [{ script: 'add-version', values: { Version: version, From: folder } }]),
+    },
+    {
+        name: 'set_browser_sign_in',
+        description: 'Saves the Microsoft Entra identifiers used to open Dynamics in the browser. No secret is needed. The app belongs to the user\'s own company, never to a client.',
+        input: { tenant: text('Directory (tenant) id'), application: text('Application (client) id'), user: text('User name for the sign-in, such as you@company.com') }, required: ['tenant', 'application', 'user'],
+        run: ({ tenant, application, user }) => {
+            const id = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+            if (!id.test(tenant) || !id.test(application) || !/^[^\s@]+@[^\s@]+$/.test(user)) throw new Error('Tenant and application are GUIDs, and user is an address such as you@company.com.');
+            fs.writeFileSync(path.join(root, 'sign-in.json'), JSON.stringify({ tenant, application, user }, null, 2));
+            return { text: 'Saved. Each client also needs its own redirect address of type Web in the app: the dynamics tool prints it.' };
+        },
+    },
+    {
+        name: 'add_client',
+        description: 'Creates a new client on this PC. It connects to nothing. For a real client give the Azure DevOps organization: the branch and the packages can be found after the sign-in.',
+        input: {
+            name: text('Letters, digits, - and _'), version: text('Dynamics version, for example 10.0.45'),
+            clientAgreed: flag('True only if the user confirmed that this client allows its source on this PC and its use with an AI assistant, or that the client is fictitious'),
+            collection: text('Azure DevOps organization, for example https://dev.azure.com/contoso'), branch: text('TFVC folder that contains Metadata, for example $/ERP/Trunk/Main'),
+            packages: list('Custom packages, in dependency order. Leave out to find them after get_latest'), readOnly: list('Packages nobody may change here, usually third-party'),
+        },
+        required: ['name', 'version', 'clientAgreed'],
+        run: ({ name, version, clientAgreed, collection, branch, packages, readOnly }) => {
+            if (clientAgreed !== true) throw new Error('Ask the user first: does this client allow its source on this PC, and its use with an AI assistant?');
+            if (!versions().includes(version)) throw new Error(`Dynamics ${version} is not on this PC. Installed: ${versions().join(', ') || 'none'}.\n${lcsFiles(version)}`);
+            return startJob(`new client ${name}`, [
+                { script: 'new-client', values: { Name: name, Version: version, Collection: collection, Branch: branch, Packages: packages, ReadOnly: readOnly } },
+                () => collection ? `Next: sign_in_azure_devops${branch ? '' : ', then browse_azure_devops to find the branch'}, then get_latest, set_packages and prepare_client.`
+                    : `Next: put the source in ${path.join(clientDir(name), 'src', 'Metadata')}, then ${packages ? '' : 'set_packages and '}prepare_client.`,
+            ]);
+        },
+    },
+    {
+        name: 'sign_in_azure_devops',
+        description: 'Opens a window on the user\'s screen where they paste the Azure DevOps token of this client. The token is checked, encrypted by Windows and never shown to you. Never ask for it in chat.',
+        input: { client: clientInput }, required: ['client'],
+        run: ({ client }) => {
+            const name = findClient(client);
+            return startJob(`sign-in of ${name}`, [{ script: 'sign-in', values: { Client: name, Window: true } }]);
+        },
+    },
+    {
+        name: 'browse_azure_devops', readOnly: true,
+        description: 'Lists the folders under a TFVC path of the client\'s organization, to find the branch: the folder that contains Metadata.',
+        input: { client: clientInput, path: text('TFVC path. Default $/') }, required: ['client'],
+        run: ({ client, path: folder }) => startJob('browse', [{ script: 'browse-source', values: { Client: findClient(client), Path: folder || '$/' } }]),
+    },
+    {
+        name: 'get_latest',
+        description: 'Gets the latest X++ source of a client from Azure DevOps. It never sends anything, and keeps local edits. Preview first, and show it to the user. Afterwards call prepare_client.',
+        input: { client: clientInput, branch: text('Only the first time: TFVC folder that contains Metadata'), preview: flag('Only show what would change. The first time it also creates a private workspace on the server') }, required: ['client'],
+        run: ({ client, branch, preview }) => startJob('get latest', [{ script: 'get-latest', values: { Client: findClient(client), Branch: branch, Preview: preview === true } }]),
+    },
+    {
+        name: 'set_packages',
+        description: 'Without packages: lists the packages found in the client\'s source, already in dependency order, with publisher and layer. With packages: saves the choice. Ask the user which ones are third-party, so read-only.',
+        input: { client: clientInput, packages: list('Packages to use, in dependency order'), readOnly: list('The ones nobody may change here') }, required: ['client'],
+        run: ({ client, packages, readOnly }) => startJob('packages', [{ script: 'set-packages', values: { Client: findClient(client), Packages: packages, ReadOnly: readOnly } }]),
+    },
+    {
+        name: 'prepare_client',
+        description: 'Builds a client, creates or updates its local database, runs its tests and refreshes its X++ index. The first time takes about 10 minutes, then only what changed. Call it after get_latest.',
+        input: { client: clientInput }, required: ['client'],
+        run: async ({ client }) => {
+            const name = findClient(client);
+            return startJob(`preparation of ${name}`, [
+                async () => { await disconnect(); return `${name} : starting`; },   // the server keeps the index open
+                { script: 'prepare-client', values: { Client: name } },
+                async () => { if (open) await connect(open); return open ? `${name} : X++ tools connected again` : `Next: open_client ${name}.`; },
+            ]);
+        },
+    },
+    {
+        name: 'open_client',
+        description: 'Connects this conversation to one client and adds the X++ tools that read and write its code. Call it first for any X++ work, when the user names a client. A conversation keeps its client until the end.',
+        input: { client: clientInput }, required: ['client'],
+        run: async ({ client }) => {
+            const name = findClient(client);
+            const missing = [
+                ![].concat(readClient(name).packages ?? []).length && 'its packages are not chosen: get_latest, then set_packages',
+                !has(name, 'mcp', 'data', 'xpp-metadata.db') && 'it is not prepared: prepare_client',
+            ].filter(Boolean);
+            if (missing.length) throw new Error(`${name} is not ready. ${missing.join('. ')}.`);
+            if (!xpp) await connect(name);
+            open = name;
+            await server.sendToolListChanged();
+            return { text: describe(name) };
+        },
+    },
+    {
+        name: 'build_and_test',
+        description: 'Builds what changed in the open client, with Microsoft\'s best practice check, updates its local database and runs its SysTest classes. Stops at the first step that fails. Call it after every change.',
+        input: { tests: list('Only these test classes, while you fix one. Leave out to run them all, which a finished change needs') },
+        run: ({ tests: only }) => {
+            const Client = openClient();
+            const steps = [{ script: 'build', values: { Client, Changed: true } }];
+            if (has(Client, 'run', 'packages')) steps.push({ script: 'sync-database', values: { Client, Changed: true } }, { script: 'run-tests', values: { Client, Tests: only } });
+            else steps.push(() => `${Client} : NOT TESTED, it has no local database`);
+            return startJob('build and test', steps);
+        },
+    },
+    {
+        name: 'dynamics',
+        description: 'Opens the web site of the open client on this PC, with its latest build, and returns the address. Call it again after a build, because the site loads the code when it starts. Close it when the work is done.',
+        input: { action: { type: 'string', enum: ['open', 'close'] }, closeOthers: flag('Close the site of another client first. Ask the user: they may be using it') }, required: ['action'],
+        run: ({ action, closeOthers }) => {
+            const Client = openClient();
+            if (action === 'close') return startJob('close Dynamics', [{ script: 'start-dynamics', values: { Client, Stop: true } }]);
+            return startJob('open Dynamics', [{ script: 'start-dynamics', values: { Client, CloseOthers: closeOthers === true } }, () => waitForSite(Client)]);
+        },
+    },
+    {
+        name: 'work_items', readOnly: true,
+        description: 'Lists the open Azure DevOps work items of the open client: the user\'s own, or anyone\'s with a text in the title.',
+        input: { search: text('Text in the title') },
+        run: ({ search }) => startJob('work items', [{ script: 'tasks', values: { Client: openClient(), Search: search } }]),
+    },
+    {
+        name: 'check_in',
+        description: 'Checks in the changes of the open client and links them to a work item, in two steps. Without code it sends nothing: it shows files, work item, comment and test result, and gives a code. Show that list to the user, and only after a clear yes call it again with the code.',
+        input: { workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' }, comment: text('Agreed with the user'), code: text('From the preview, only after the user\'s yes') }, required: ['workItem', 'comment'],
+        run: ({ workItem, comment, code }) => {
+            const Client = openClient();
+            const send = { script: 'check-in', values: { Client, WorkItem: workItem, Comment: comment, Code: code } };
+            return startJob('check-in', code ? [send] : [{ script: 'build', values: { Client, Changed: true } }, send]);
+        },
+    },
+    {
+        name: 'progress', readOnly: true,
+        description: 'Waits for the running job, up to 90 seconds, and returns its output.',
+        run: () => readJob(),
+    },
+];
+
+const definition = (t) => ({
+    name: t.name, description: t.description, annotations: { readOnlyHint: t.readOnly === true },
+    inputSchema: { type: 'object', properties: t.input ?? {}, ...(t.required ? { required: t.required } : {}), additionalProperties: false },
+});
+
+const server = new Server({ name: 'd365fo-cockpit', version: '1.0.0' }, {
+    capabilities: { tools: { listChanged: true } },
+    instructions: `Dynamics 365 F&O (X++) development for several clients on this PC. Clients now: ${clientNames().join(', ') || 'none'}.
+When the user names a client and asks for a change, call open_client, then follow the xpp-change skill.
+For a new PC, a new Dynamics version or a new client, follow the d365-setup skill and start from status.
+A tool that says "still running" goes on by itself: tell the user and call progress.`,
+});
+server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [...tools.map(definition), ...(open ? xppTools : [])] }));
+server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) => {
+    try {
+        const own = tools.find((t) => t.name === params.name);
+        if (own) {
+            const given = Object.fromEntries(Object.entries(params.arguments ?? {}).filter(([, v]) => v !== null && v !== ''));
+            const absent = (own.required ?? []).filter((k) => given[k] === undefined);
+            if (absent.length) throw new Error(`Missing: ${absent.join(', ')}`);
+            const { text: answer, failed } = await own.run(given);
+            return { content: [{ type: 'text', text: answer }], ...(failed ? { isError: true } : {}) };
+        }
+        const name = openClient();
+        if (!xppTools.some((t) => t.name === params.name)) throw new Error(`Unknown tool ${params.name}`);
+        if (!xpp) throw new Error('The X++ tools are being refreshed. Call progress, then try again.');
+        if (writers.has(params.name)) markChanged(name);
+        return await xpp.callTool(params, undefined, { signal, timeout: 600_000 });
+    } catch (e) {
+        return { content: [{ type: 'text', text: e.message }], isError: true };
+    }
+});
+await server.connect(new StdioServerTransport());
+process.stdin.on('close', async () => { await disconnect(); process.exit(0); });

@@ -7,7 +7,7 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 | Phase | Result | Status |
 |---|---|---|
 | 0. Foundation | Scripts and fictitious clients | Done |
-| 1. MCP | One MCP server per client, each limited to its own customizations plus the standard | Done |
+| 1. MCP | One Claude Code plugin for setup, clients, changes, tests and check-in. Each conversation is limited to one client | Done with fictitious clients |
 | 2. Get latest | One Azure DevOps organization, account and workspace per client | In progress: tried on a simulated server, still to try on real test projects |
 | 3. Local tests | Database and SysTest for each client, on the shared Dynamics programs, with no web site or sign-in | Done with a fictitious client |
 | 3b. Dynamics in the browser | Open a client's forms in Chrome, with IIS Express and no Docker | Done with one fictitious client |
@@ -23,7 +23,7 @@ Microsoft's own `SyncEngine` and `SysTestConsole` programs run the Dynamics kern
 2. The database is updated: only the changed tables, views and entities, when that is enough.
 3. The SysTest classes of the client's own packages run against that database. A failure sends the change back to the code.
 
-What this does not cover: batch jobs, reports and integrations. Forms can be checked by hand in the browser.
+What this does not cover: batch jobs, reports and integrations. Forms are tried in Chrome, by Claude or by hand.
 
 ## In progress: branch merges
 
@@ -63,10 +63,10 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 
 ## Known gaps
 
-- Read-only packages are refused by the MCP server and by Claude Code's edit tools. A shell command could still change them, so review the pending changes before a check-in.
+- Edits to read-only packages and to other clients are refused by the MCP server and by the hooks. A shell command could still change them, so review the pending changes before a check-in.
 - Never tried on a real Azure DevOps server: get latest, the work item list and the check-in.
-- `open-client.ps1` was not tried from a full conversation yet. Opening Claude Code in the client's folder works.
-- Two clients open in the browser at the same time were not tried. Both use `localhost`, so their sign-in cookies may collide in one browser profile.
+- Asking a person before a check-in depends on Claude Code's permission prompt. In a mode that skips prompts, only the two-step code is left.
+- Only one client at a time can be open in the browser. Both would use `localhost`, so their sign-in cookies may collide.
 - In the browser, saving a customer shows a standard message about the `DunsNumberRecId` field. The cause was not investigated, and it did not stop the custom rule from running.
 - File storage is not simulated, so uploads, exports and Office documents may fail in the browser.
 - Two Dynamics versions side by side were not tried.
@@ -76,13 +76,15 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 
 | Topic | Choice | Why |
 |---|---|---|
-| Interface | Scripts, run by hand or by Claude Code. No app | An app would only add buttons over the same scripts |
+| Interface | One MCP server over plain scripts, which also work by hand. No app | An app would only add buttons over the same scripts |
 | Microsoft files | One copy per exact version, shared and never edited | Clients on the same version need the same files. Clients on different versions must not share them |
 | AI assistant | Connected through MCP, not embedded | Claude Code and Claude Desktop already provide the chat |
 | Test environment | Dynamics programs run directly on Windows, one database per client | A container would need the same settings, certificate and sign-in, plus Windows containers |
 | Web site | IIS Express, one address per client, own database login | No server to install, and running the tests does not disconnect it |
 | Sign-in | One Entra application in the developer's own company | Dynamics accepts only Entra sign-in. Nothing is created in a client's directory |
 | Test database | A copy of Microsoft's empty database for that version | A database created from nothing has no license, so most of Dynamics stays switched off and tests cannot start |
-| MCP server | Upstream npm package, pinned version | Updates keep coming, with no fork to maintain |
+| X++ tools | Upstream npm package, pinned version, passed through by the cockpit server | Updates keep coming, with no fork to maintain |
+| One client per conversation | Fixed at `open_client` | What Claude read about one client cannot end in the code of another |
+| Test data | Each try creates its own records, and nothing is cleaned | No copies of the database, and no leftovers to depend on |
 | Credentials | Encrypted by Windows, one per client | Never shared between clients |
 | Check-in | Always confirmed by a person | After reviewing files and comment |

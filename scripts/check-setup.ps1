@@ -1,0 +1,48 @@
+# Says what is ready and what is missing on this PC, with the command that fixes it. Changes nothing.
+#   .\check-setup.ps1
+$ErrorActionPreference = 'Stop'
+$root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
+$script:missing = 0
+function Show-Check([string]$Name, [bool]$Ok, [string]$Fix) {
+    if (-not $Ok) { $script:missing++ }
+    Write-Host ("  {0,-8}{1}{2}" -f $(if ($Ok) { 'ok' } else { 'MISSING' }), $Name, $(if ($Ok) { '' } else { "  ->  $Fix" }))
+}
+function Test-Command([string]$Name) { [bool](Get-Command $Name -ErrorAction SilentlyContinue) }
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$found = { param($component, $file) (Test-Path $vswhere) -and [bool](& $vswhere -products * -requires $component -find $file) }
+
+Write-Host 'This PC'
+Show-Check 'MSBuild' (& $found 'Microsoft.Component.MSBuild' 'MSBuild\Current\Bin\MSBuild.exe') 'install Visual Studio Build Tools 2022'
+Show-Check 'TF.exe, for real clients' (& $found 'Microsoft.VisualStudio.TeamExplorer' 'Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\TF.exe') 'install Visual Studio Team Explorer 2022'
+Show-Check 'Python' (Test-Command python) 'install Python 3.8 or later'
+Show-Check 'Claude Code' (Test-Command claude) 'install Claude Code'
+Show-Check 'Node.js and MCP server' ((Test-Path "$root\tools\node24\node.exe") -and (Test-Path "$root\tools\mcp\node_modules\d365fo-mcp\dist\index.js")) 'install-tools.ps1'
+Show-Check 'SQL Server and ODBC driver, for tests' ((Get-Service MSSQLSERVER -ErrorAction SilentlyContinue) -and (Get-OdbcDriver -Name 'ODBC Driver 17 for SQL Server' -Platform '64-bit' -ErrorAction SilentlyContinue)) 'install-sql.ps1 -AcceptLicenses'
+Show-Check 'Dynamics test runner setting' ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Dynamics\AX\Development' -ErrorAction SilentlyContinue).CompatibilityMode -eq '1') 'install-sql.ps1 -AcceptLicenses'
+
+$versions = @(Get-ChildItem "$root\versions" -Directory -ErrorAction SilentlyContinue)
+if (-not $versions) { Show-Check 'a Dynamics version' $false 'add-version.ps1 -Version <version> -From <folder with the LCS files>' }
+foreach ($v in $versions) {
+    Write-Host "Version $($v.Name)"
+    $fix = "add-version.ps1 -Version $($v.Name) -From <folder with the LCS files>"
+    Show-Check 'compiler and references' ((Test-Path "$($v.FullName)\Microsoft.Dynamics.AX.Platform.CompilerPackage\xppc.exe") -and (Test-Path "$($v.FullName)\Microsoft.Dynamics.AX.ApplicationSuite.DevALM.BuildXpp\ref")) $fix
+    Show-Check 'standard source' (Test-Path "$($v.FullName)\PackagesLocalDirectory\ApplicationSuite") $fix
+    Show-Check 'programs that run Dynamics, for tests' (Test-Path "$($v.FullName)\runtime\bin\SyncEngine.exe") $fix
+    Show-Check 'empty database, for tests' (Test-Path "$($v.FullName)\empty-database\*.bak") $fix
+    Show-Check 'MCP bridge' (Test-Path "$root\tools\bridge-$($v.Name)\D365MetadataBridge.exe") "build-bridge.ps1 -Version $($v.Name)"
+}
+foreach ($file in Get-ChildItem "$root\clients\*\client.json" -ErrorAction SilentlyContinue) {
+    $c = Get-Content $file -Raw | ConvertFrom-Json
+    $d = $file.DirectoryName
+    Write-Host "Client $($c.name), version $($c.version)"
+    $fix = "prepare-client.ps1 -Client $($c.name)"
+    Show-Check 'source' (-not ($c.packages | Where-Object { -not (Test-Path "$d\src\Metadata\$_\Descriptor") })) "get-latest.ps1 -Client $($c.name)"
+    Show-Check 'build' ((-not (Test-Path "$d\build\needs-build")) -and -not ($c.packages | Where-Object { -not (Test-Path "$d\build\projects\$_\good-build.txt") })) "build.ps1 -Client $($c.name) -Changed"
+    Show-Check 'database, for tests' (Test-Path "$d\run\database-ready") $fix
+    Show-Check 'MCP server and Claude Code files' ((Test-Path "$d\.mcp.json") -and (Test-Path "$d\mcp\data\xpp-metadata.db")) $fix
+    if (-not $c.PSObject.Properties['tfvc']) { Write-Host '  note    no Azure DevOps branch: get latest, tasks and check-in are off' }
+    elseif (-not (Test-Path "$d\token.dat")) { Write-Host '  note    no token: tasks and check-in need get-latest.ps1 -SignIn' }
+}
+if (-not (Test-Path "$root\clients\*\client.json")) { Write-Host 'No clients yet: new-client.ps1' }
+Write-Host $(if ($missing) { "$missing missing" } else { 'Everything is ready' })
+if ($missing) { exit 1 }

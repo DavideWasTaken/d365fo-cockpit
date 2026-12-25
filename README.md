@@ -5,7 +5,7 @@
 The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build, its own [MCP](https://modelcontextprotocol.io) server and its own test environment, so an AI assistant such as Claude Code reads, changes and tests *that* client's customizations, and never mixes two clients.
 
 > [!NOTE]
-> Early stage. Source, build and MCP work today. The local test environment is **in progress**: see the [roadmap](docs/roadmap.md).
+> Early stage. Build, MCP, local database and X++ tests work with fictitious clients on 10.0.45. Azure DevOps was tried on a simulated server only, and forms are not opened in a browser yet: see the [roadmap](docs/roadmap.md).
 
 ## Why
 
@@ -21,28 +21,26 @@ flowchart LR
     subgraph A["Client A"]
         sa["X++ source"] --> ma["MCP server :3001"]
         sa --> ba["Local build"]
-        ba -.-> ta["Test environment<br/>shared Dynamics + build of A<br/>+ database of A"]
+        ba --> ta["Test environment<br/>shared Dynamics + build of A<br/>+ database of A"]
     end
     subgraph B["Client B"]
         sb["X++ source"] --> mb["MCP server :3002"]
         sb --> bb["Local build"]
-        bb -.-> tb["Test environment<br/>shared Dynamics + build of B<br/>+ database of B"]
+        bb --> tb["Test environment<br/>shared Dynamics + build of B<br/>+ database of B"]
     end
     ms --> A
     ms --> B
     ma --> ca["Claude session A"]
     mb --> cb["Claude session B"]
-    ta -. "test results" .-> ca
-    tb -. "test results" .-> cb
+    ta -- "test results" --> ca
+    tb -- "test results" --> cb
 ```
-
-Dotted lines are in progress.
 
 | | Shared by clients on the same version | Separate for each client |
 |---|---|---|
 | Code | Microsoft standard source, compiler | Custom and third-party X++ |
 | AI assistant | Index of the standard | MCP server, index of the customizations |
-| Test environment *(in progress)* | The programs that run Dynamics | Compiled custom code, database, test results |
+| Test environment | The programs that run Dynamics | Compiled custom code, database, test results |
 
 The test environment is not a second copy of Dynamics. It is a folder of links to the shared Microsoft programs, plus the packages built from one client's code, running against that client's own database. That is how two clients can test different customizations at the same time on the same Microsoft files. A client on another version uses that version's copy.
 
@@ -58,95 +56,106 @@ Tried on 10.0.45 with two [fictitious clients](examples) that own a package with
 | Separate MCP servers | Two servers side by side. Each finds only its own customizations, and both find the standard |
 | Changes through MCP | A business rule was changed in one client, built, and the other client's files stayed untouched |
 | Agent loop | Two Claude Code sessions at once. One built a new rule and its tests, extending a read-only package instead of changing it. The other read two real compiler errors, fixed them and built again |
+| From one sentence to tested code | "Lower the limit for medium-risk customers to 5000": in 2 minutes Claude Code found the rule, changed it, added the boundary tests, built and passed all 6 tests |
 | Indexing | Standard once per version, about 11 minutes. Then under a minute per client |
-| Get latest from TFVC | Separate account, workspace and folder per client. **Tried on a simulated server only** |
+| Local database | A copy of Microsoft's empty database, synchronized with the client's code in about 7 minutes, once per client. Two clients can be prepared at the same time |
+| X++ tests | SysTest classes run in about 25 seconds, including one that saves and reads a custom field. No browser, no sign-in |
+| Broken rule | A limit was changed on purpose: the right test failed, with file and line, and passed again after the fix |
+| Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. **Tried on a simulated server only** |
 
-Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client.
+Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests, add 11 GB of Dynamics programs per version and about 2 GB of database per client.
 
 ## Requirements
 
-- Windows 10 or 11, about 25 GB free on an SSD for the first version and client
-- Visual Studio Build Tools 2022, with MSBuild
-- Claude Code and [Git for Windows](https://git-scm.com), for the agent loop
-- Python 3.8 or later, to extract the standard source
-- .NET SDK 8 or later, to build the bridge the MCP server writes through
+- Windows 10 or 11, about 45 GB free on an SSD for the first version and client, and 16 GB of memory or more
+- Visual Studio Build Tools 2022 with MSBuild, and Team Explorer 2022 for real clients
+- Claude Code and [Git for Windows](https://git-scm.com)
+- Python 3.8 or later, and .NET SDK 8 or later
 - Access to LCS, to download the Microsoft files with your own account
 
-## Quick start
+Node.js, the MCP server, SQL Server Developer and the ODBC driver are installed by the scripts. Docker, IIS and a Microsoft Entra app are not needed.
 
-**1. Get the Microsoft files from LCS** (Shared asset library), for the version your client uses:
+## Setup
 
-| Files | Used for | Destination |
-|---|---|---|
-| Five NuGet packages: `Platform.CompilerPackage`, `Platform.DevALM.BuildXpp`, and `Application1`, `Application2`, `ApplicationSuite` (each `.DevALM.BuildXpp`) | Building | Extract each to `C:\D365\versions\<version>\<package id>` |
-| Application package, `FinanceAndOperations_*_Application.zip` | Standard X++ source | Next step |
+Run the commands in PowerShell, from this folder. At any point, `.\scripts\check-setup.ps1` lists what is ready and what is missing, with the command that fixes it. You can also open Claude Code here and ask it to set up the PC.
 
-**2. Extract the standard source.** Compressing the folder first saves disk space.
+**1. Install the tools.** SQL Server is used only for the test databases: it listens on this PC only, takes at most 4 GB of memory and starts on demand. The script also sets the machine value that lets the Dynamics test runner use one database per client. Read the licenses of SQL Server 2022 Developer and ODBC Driver 17 first.
 
 ```powershell
-mkdir C:\D365\versions\10.0.45\PackagesLocalDirectory
-compact /c C:\D365\versions\10.0.45\PackagesLocalDirectory
-python -I .\scripts\extract_standard.py <package.zip> C:\D365\versions\10.0.45\PackagesLocalDirectory
+.\scripts\install-tools.ps1
+.\scripts\install-sql.ps1 -AcceptLicenses
 ```
 
-**3. Install the MCP server.** Unzip [Node.js 24](https://nodejs.org) to `C:\D365\tools\node24`, then:
+**2. Add a Dynamics version, once.** Download these files from LCS, Shared asset library, into one folder:
+
+| Files | Used for |
+|---|---|
+| Five NuGet packages: `Platform.CompilerPackage`, `Platform.DevALM.BuildXpp`, and `Application1`, `Application2`, `ApplicationSuite` (each `.DevALM.BuildXpp`) | Building |
+| Application package, `FinanceAndOperations_*_Application.zip` | Standard X++ source, and the programs that run Dynamics |
+| `Microsoft Dynamics 365 Finance + Operations (on-premises), Version 10.0.45 Empty Data.zip`, asset type **Model** | Every test database starts as a copy of it: license, configuration and roles, no business data |
 
 ```powershell
-$env:Path = "C:\D365\tools\node24;$env:Path"
-npm install --prefix C:\D365\tools\mcp d365fo-mcp@1.28.0
-.\scripts\build-bridge.ps1 -Version 10.0.45
+.\scripts\add-version.ps1 -Version 10.0.45 -From D:\Downloads\10.0.45
 ```
 
-**4. Add a client and build it.** Try it with the [fictitious clients](examples) first.
+**3. Try it with a fictitious client.** [DemoA](examples) needs no server.
 
 ```powershell
 .\scripts\new-client.ps1 -Name DemoA -Version 10.0.45 -Packages DemoBase,DemoExt
 Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurse
-.\scripts\build.ps1 -Client DemoA
+.\scripts\prepare-client.ps1 -Client DemoA
 ```
 
-**5. Open Claude Code in the client's folder.**
+`prepare-client.ps1` builds the packages, creates the local database, runs the tests and prepares the MCP server. The first time for a client takes long, because Dynamics checks every table and view. After that, only what changed is updated: seconds for code, up to 3 minutes when a field is added to a central table such as customers.
+
+**4. Add a real client**, once it is authorized. Third-party packages go in `-Packages` too, and are named in `-ReadOnly`: they are built, but nobody can change them from here.
 
 ```powershell
-.\scripts\prepare-mcp.ps1 -Client DemoA
-cd C:\D365\clients\DemoA
-claude
-```
-
-Claude Code asks once to trust the folder and its MCP server, which it then starts by itself. For another MCP client, run `start-mcp.ps1` and connect to `http://127.0.0.1:<mcpPort>/mcp`, with the port from `client.json`.
-
-**6. Get the latest source of a real client**, once it is authorized. It never checks in, and never overwrites local edits.
-
-```powershell
-.\scripts\get-latest.ps1 -Client Contoso -SignIn    # optional: a token for this client only
+.\scripts\new-client.ps1 -Name Contoso -Version 10.0.45 -Packages ContosoBase,ContosoExt,IsvTool -ReadOnly IsvTool
+.\scripts\get-latest.ps1 -Client Contoso -SignIn
 .\scripts\get-latest.ps1 -Client Contoso -Collection https://dev.azure.com/contoso -Branch '$/ERP/Trunk/Main' -Preview
 .\scripts\get-latest.ps1 -Client Contoso
+.\scripts\prepare-client.ps1 -Client Contoso
 ```
 
-It needs Visual Studio Team Explorer 2022.
+The token typed at `-SignIn` is encrypted by Windows and used for this client only. It needs *Code: read and write* and *Work Items: read and write*. With read permissions only, everything works except the check-in.
 
-Third-party packages go in `-Packages` too, and are named in `-ReadOnly` when you create the client. They are built, but the MCP server and Claude Code's edit tools refuse to change them.
+## Daily use
+
+Open Claude Code in this folder and say what you need:
+
+> I have to block sales orders above the credit limit for Contoso.
+
+Claude opens a window in Contoso's folder, with Contoso's MCP server, and the work continues there: it changes the code, builds, tests, and corrects itself until everything is green. Then it asks which work item the change belongs to and which comment to use, shows the exact list of files, and checks in only after your yes.
+
+For two clients, ask twice: each one has its own window. You can also open a client directly with `.\scripts\open-client.ps1 -Client Contoso`.
+
+Claude Code asks once per client to trust the folder and its MCP server.
 
 ## The agent loop
 
-`prepare-mcp.ps1` writes four things in each client's folder, so a request in plain words becomes a checked change:
+`prepare-client.ps1` writes four things in each client's folder, so a request in plain words becomes a checked change:
 
 | Piece | Role |
 |---|---|
 | `.mcp.json` | Starts the MCP server of this client only |
 | `CLAUDE.md` | Facts about the client: version, writable packages, commands, limits |
 | Skill [`xpp-change`](client-template/skills/xpp-change/SKILL.md) | The method, loaded when X++ has to change |
-| Hooks in `.claude/settings.json` | Send Claude back, once, if it tries to finish with a change that was not built |
+| `.claude/settings.json` | Hooks that send Claude back, once, if it tries to finish with a change that was not built and tested. Permissions that protect read-only packages and ask before a check-in |
 
 ```mermaid
 flowchart LR
     r["Request"] --> l["Look up<br/>real metadata"] --> c["Change"] --> b["Build and<br/>best practices"]
+    b -- "green" --> t["Update database,<br/>run SysTest"]
     b -- "error" --> l
-    b -- "green" --> v["Check against<br/>the request"] --> d["Report"]
-    b -. "planned" .-> s["Database sync,<br/>start the AOS, SysTest"] -.-> v
+    t -- "failed" --> l
+    t -- "green" --> d["Report"] --> q{"Work item,<br/>comment, yes?"}
+    q -- "yes" --> k["Check-in"]
 ```
 
-The loop stops and asks a person after five failed builds, or when the same error survives two different fixes. It never checks in.
+The loop stops and asks a person after five failed builds or test runs, or when the same error survives two different fixes.
+
+The check-in is always the user's decision. `check-in.ps1` first shows files, work item, comment and test result, and prints a code. It sends only with that code, which stops being valid if anything changes in between.
 
 ## Folder layout
 
@@ -160,11 +169,12 @@ C:\D365\                      change it with the D365_ROOT variable
     build\  out\              build output
     mcp\                      MCP configuration and index
     PackagesLocalDirectory\   junctions to the standard and custom packages
+    run\                      test environment: links to the runtime and the build, logs
   tools\                      Node.js, MCP server, bridge
 ```
 
 > [!WARNING]
-> `PackagesLocalDirectory` inside a client contains junctions to shared files. Remove them one by one with `cmd /c rmdir`, never with a recursive delete.
+> `PackagesLocalDirectory` and `run\packages` inside a client contain junctions to shared files. Remove them one by one with `cmd /c rmdir`, never with a recursive delete.
 
 ## Client code and confidentiality
 
@@ -173,6 +183,6 @@ This repository contains no client code, no Microsoft files and no credentials, 
 ## Credits
 
 - [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) (MIT), the MCP server used here, installed from npm and not modified
-- [D365FinOps-DevOnDocker](https://github.com/celuxcwb/D365FinOps-DevOnDocker) (MIT), the basis for the planned local runtime
+- [D365FinOps-DevOnDocker](https://github.com/celuxcwb/D365FinOps-DevOnDocker) (MIT), whose notes on running Dynamics outside a VM helped to build the local test environment
 
 Not affiliated with Microsoft. Dynamics 365 and Finance and Operations are Microsoft trademarks.

@@ -96,7 +96,7 @@ $deny = @('Edit(/PackagesLocalDirectory/**)', 'Edit(/client.json)', 'Edit(/.clau
     @($cfg.readOnly | Where-Object { $_ } | ForEach-Object { "Edit(/src/Metadata/$_/**)" }) +
     @('build_d365fo_project', 'run_bp_check', 'run_systest_class' | ForEach-Object { "mcp__d365fo__$_" })   # they expect a development VM
 $settings = [ordered]@{
-    permissions = @{ deny = $deny }
+    permissions = [ordered]@{ deny = $deny; ask = @('Bash(*check-in.ps1*-Code*)', 'PowerShell(*check-in.ps1*-Code*)') }   # a person confirms every check-in
     hooks       = [ordered]@{
         PostToolUse = @(@{ matcher = 'Edit|Write|mcp__d365fo__(d365fo_file|generate_object|labels)'; hooks = @(@{ type = 'command'; command = "$hook -Changed" }) })
         Stop        = @(@{ hooks = @(@{ type = 'command'; command = $hook }) })

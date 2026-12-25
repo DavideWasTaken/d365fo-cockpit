@@ -44,6 +44,23 @@ public class DemoRiskServiceTest extends SysTestCase
 
 ]]></Source>
 			</Method>
+			<Method>
+				<Name>riskClassIsSavedOnCustomer</Name>
+				<Source><![CDATA[
+    [SysTestMethod]
+    public void riskClassIsSavedOnCustomer()
+    {
+        CustTable custTable;
+
+        custTable.AccountNum = 'DEMO-RISK';
+        custTable.DemoRiskClass = DemoRiskClass::High;
+        custTable.doInsert();
+
+        this.assertEquals(DemoRiskClass::High, CustTable::find('DEMO-RISK').DemoRiskClass);
+    }
+
+]]></Source>
+			</Method>
 		</Methods>
 	</SourceCode>
 </AxClass>

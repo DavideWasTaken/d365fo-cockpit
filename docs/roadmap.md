@@ -9,22 +9,21 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 | 0. Foundation | Scripts and fictitious clients | Done |
 | 1. MCP | One MCP server per client, each limited to its own customizations plus the standard | Done |
 | 2. Get latest | One Azure DevOps organization, account and workspace per client | In progress: tried on a simulated server, still to try on real test projects |
-| 3. Local runtime | A Dynamics environment with a fictitious client, opened in Chrome | Next |
+| 3. Local tests | Database and SysTest for each client, on the shared Dynamics programs, with no web site or sign-in | Done with a fictitious client |
+| 3b. Dynamics in the browser | Open a client's forms in Chrome | Later, if the tests are not enough |
 | 4. Branch merges | Move changes between the branches of a client | In progress: design |
 | 5. Environment updates | Check custom code against a new Microsoft version and track every environment | In progress: design |
 | 6. First real client | An authorized client | Only after written permission |
 
-## Next: the runtime in the agent loop
+## How local tests run
 
-Today the loop ends with a green build and best practices. Once a local environment runs, every change also goes through these steps, and a failure sends it back to the code:
+Microsoft's own `SyncEngine` and `SysTestConsole` programs run the Dynamics kernel inside their process. No IIS, no Docker and no Microsoft Entra app are involved.
 
-1. Stop the client's AOS and copy the new binaries.
-2. Synchronize the database.
-3. Start the AOS and wait until it answers.
-4. Run the SysTest classes of the changed packages.
-5. Try the changed form in the browser with test data.
+1. The build output of the client is linked into the client's `run\packages` folder, next to the shared programs.
+2. The database is updated: only the changed tables, views and entities, when that is enough.
+3. The SysTest classes of the client's own packages run against that database. A failure sends the change back to the code.
 
-A start takes minutes, so the loop builds after every change and starts the AOS only when the build is green.
+What this does not cover: forms in the browser, batch jobs, reports and integrations.
 
 ## In progress: branch merges
 
@@ -50,21 +49,24 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 
 | Task | In the cockpit |
 |---|---|
-| Get latest, pending changes, check-in, work items | Get latest is written. The rest comes with branch merges |
+| Get latest, pending changes, check-in, work items | Written, and tried on a simulated server only |
 | Write and review X++ | MCP server with Claude |
 | Build and fix compile errors | Works today |
 | Best practice checks | With builds |
-| Unit tests (SysTest), database sync | Needs the local runtime |
+| Unit tests (SysTest), database sync | Works today with a fictitious client |
 | Merges and hotfixes | In progress |
 | Service updates, ISV updates | In progress |
 | Deployable packages | With environment updates. Microsoft [recommends a build environment](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/create-apply-deployable-package) for production packages, so the cockpit should start the client's pipeline |
-| Performance traces, debugging | Later, needs the local runtime |
+| Performance traces, debugging | Later |
 | Database refresh from production | Out of scope: client data stays in the client's environments |
 | Applying updates to production | Out of scope: an administrator's task |
 
 ## Known gaps
 
 - Read-only packages are refused by the MCP server and by Claude Code's edit tools. A shell command could still change them, so review the pending changes before a check-in.
+- Never tried on a real Azure DevOps server: get latest, the work item list and the check-in.
+- `open-client.ps1` was not tried from a full conversation yet. Opening Claude Code in the client's folder works.
+- Two Dynamics versions side by side were not tried.
 - The MCP reference check accepted an invented field name in one test. The build remains the real proof.
 
 ## Design decisions
@@ -74,13 +76,12 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 | Interface | Scripts, run by hand or by Claude Code. No app | An app would only add buttons over the same scripts |
 | Microsoft files | One copy per exact version, shared and never edited | Clients on the same version need the same files. Clients on different versions must not share them |
 | AI assistant | Connected through MCP, not embedded | Claude Code and Claude Desktop already provide the chat |
-| Docker | Only to run Dynamics | One container and one database per client |
+| Test environment | Dynamics programs run directly on Windows, one database per client | Docker, IIS and sign-in would be needed only to open Dynamics in a browser |
+| Test database | A copy of Microsoft's empty database for that version | A database created from nothing has no license, so most of Dynamics stays switched off and tests cannot start |
 | MCP server | Upstream npm package, pinned version | Updates keep coming, with no fork to maintain |
 | Credentials | Encrypted by Windows, one per client | Never shared between clients |
 | Check-in | Always confirmed by a person | After reviewing files and comment |
 
-## Open question: the local runtime
+## Open question: Dynamics in the browser
 
-The Docker project expects the Microsoft files of a Unified Developer Experience (UDE) environment. The plan is to rebuild that folder from the LCS application package instead. This is not proven yet.
-
-It also needs SQL Server Developer, an empty database from LCS, Azure CLI, Docker with Windows containers and a Microsoft Entra app registration for sign-in. Expect about 60 GB of free SSD space.
+Opening a client's forms in Chrome would need a web server, probably in Docker with Windows containers, and a Microsoft Entra app registration for sign-in. It is worth the effort only if SysTest classes turn out not to be enough.

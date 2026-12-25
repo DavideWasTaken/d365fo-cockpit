@@ -1,0 +1,18 @@
+# Prepares everything a client needs, in order: build, runtime folder, database, tests, MCP index. Safe to run again.
+#   .\prepare-client.ps1 -Client Contoso
+param([Parameter(Mandatory)][string]$Client)
+$ErrorActionPreference = 'Stop'
+$root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
+$cfg = Get-Content "$root\clients\$Client\client.json" -Raw | ConvertFrom-Json
+function Invoke-Step([string]$Script, [string[]]$More) {
+    powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\$Script" -Client $Client @More
+    if ($LASTEXITCODE -ne 0) { throw "$Client : $Script failed, see above." }
+}
+Invoke-Step 'build.ps1' '-Changed'
+if (Test-Path "$root\versions\$($cfg.version)\runtime\bin\SyncEngine.exe") {
+    Invoke-Step 'prepare-runtime.ps1'
+    Invoke-Step 'sync-database.ps1' '-Changed'
+    Invoke-Step 'run-tests.ps1'
+} else { Write-Host "$Client : version $($cfg.version) has no runtime, so no local database and no tests" }
+Invoke-Step 'prepare-mcp.ps1'
+Write-Host "$Client : ready. Start with open-client.ps1 -Client $Client"

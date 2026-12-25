@@ -8,13 +8,13 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 
 | Feature | What it does | Tried on |
 |---|---|---|
-| One plugin for Claude Code | Setup, clients, changes, tests and check-in from a conversation, which stays on one client | Fictitious clients |
+| One plugin for Claude Code | Setup, clients, changes, tests and check-in from a conversation, which stays on one client | Real client |
 | Client setup | Client, sign-in, branch, packages in dependency order, database, tests and index, guided by Claude | Real client |
 | Azure DevOps sign-in | Microsoft's own window, once per client. No password or token to handle | Real client |
 | Get latest | One organization, account and workspace per client, with a preview | Real client |
 | Local X++ build | Custom and third-party packages, with compiler errors and best practices | Real client |
 | X++ index | Microsoft standard shared per version, plus every model of the client | Real client |
-| Local database and SysTest | One database per client, on the shared Dynamics programs. No IIS, Docker or sign-in | Real client for the database, fictitious clients for the tests |
+| Local database and SysTest | One database per client, on the shared Dynamics programs. No IIS, Docker or sign-in | Real client |
 | Dynamics in the browser | The client's forms in Chrome, with IIS Express | Real client |
 | Work items and check-in | Only the chosen files, associate or resolve, and always after a person's yes | Fictitious clients |
 | Branch merges | Changesets or a work item from one branch to another, built and tested before the check-in | Fictitious clients |
@@ -23,9 +23,9 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 
 | Feature | Status |
 |---|---|
+| Dynamics version updates | In progress: check a client's code against a new Microsoft version before the update, and track the version of every environment. See [the design](#design-dynamics-version-updates) |
 | Branches with a build on check-in | To do: follow the build, and wait for a gated one |
 | Exact "where is it used" | To do: the local compiler can build the cross-reference data, tried on one package |
-| Environment updates | Design, see below |
 
 ## How local tests run
 
@@ -47,7 +47,7 @@ A client works with its development branch alone. Who also does the merges adds 
 - Conflicts are never settled silently: Claude shows both sides and proposes, the user decides.
 - Hotfixes go back the same way, as [Microsoft recommends](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide): made in the release branch, then integrated into main.
 
-## Design: environment updates
+## Design: Dynamics version updates
 
 Each client lists its environments (dev, test, UAT, production) with their version.
 
@@ -67,8 +67,8 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 | Best practice checks | With builds |
 | Unit tests (SysTest), database sync | Works today |
 | Merges and hotfixes | Works today |
-| Service updates, ISV updates | Next |
-| Deployable packages | With environment updates. Microsoft [recommends a build environment](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/create-apply-deployable-package) for production packages, so the cockpit should start the client's pipeline |
+| Dynamics version updates, ISV updates | In progress |
+| Deployable packages | With version updates. Microsoft [recommends a build environment](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/create-apply-deployable-package) for production packages, so the cockpit should start the client's pipeline |
 | Performance traces | Later |
 | Database refresh from production | Out of scope: client data stays in the client's environments |
 | Applying updates to production | Out of scope: an administrator's task |

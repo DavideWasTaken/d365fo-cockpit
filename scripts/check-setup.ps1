@@ -52,7 +52,6 @@ foreach ($file in Get-ChildItem "$root\clients\*\client.json" -ErrorAction Silen
     Show-Check 'database, for tests' (Test-Path "$d\run\database-ready") $fix
     Show-Check 'X++ index' (Test-Path "$d\mcp\data\xpp-metadata.db") $fix
     if (-not $c.tfvc.branch) { Write-Host '  note    no Azure DevOps branch: get latest, tasks and check-in are off' }
-    elseif (-not (Test-Path "$d\token.dat")) { Write-Host '  note    not signed in to Azure DevOps: tasks and check-in need sign-in.ps1' }
 }
 if (-not (Test-Path "$root\clients\*\client.json")) { Write-Host 'No clients yet: new-client.ps1' }
 Write-Host $(if ($missing) { "$missing missing" } else { 'Everything is ready' })

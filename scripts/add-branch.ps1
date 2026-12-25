@@ -18,5 +18,4 @@ $new = Get-Content $file -Raw | ConvertFrom-Json
 $new.tfvc | Add-Member mergeFrom $cfg.tfvc.branch
 $new | Add-Member branchOf $Client   # one conversation may move between the branches of the same client
 [IO.File]::WriteAllText($file, ($new | ConvertTo-Json))
-if (Test-Path $tokenFile) { Copy-Item $tokenFile "$root\clients\$copy\token.dat" }
 Write-Host "$copy : merges come from $($cfg.tfvc.branch)"

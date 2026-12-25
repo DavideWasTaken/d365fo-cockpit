@@ -90,7 +90,7 @@ function describe(name) {
         `Read-only packages: ${readOnly.join(', ') || 'none'}. Extend them from a writable package instead.`,
         `Source: ${path.join(clientDir(name), 'src', 'Metadata')}`,
         has(name, 'run', 'database-ready') ? 'Local test database: ready' : 'Local test database: none, so tests cannot run',
-        c.tfvc?.branch ? `Azure DevOps: ${c.tfvc.collection} ${c.tfvc.branch}${has(name, 'token.dat') ? '' : ', not signed in: call sign_in_azure_devops before work_items or check_in'}`
+        c.tfvc?.branch ? `Azure DevOps: ${c.tfvc.collection} ${c.tfvc.branch}`
             : 'Azure DevOps: not linked, so get_latest, work_items and check_in are off',
         ...(c.tfvc?.mergeFrom ? [`This is a branch of ${c.branchOf}. It receives merges from ${c.tfvc.mergeFrom}: follow the merge-branches skill.`] : []),
         ...clientNames().filter((n) => n !== name && family(n) === family(name)).map((n) => `Other branch of the same client: ${n}, ${readClient(n).tfvc.branch}. open_client moves there.`),
@@ -189,11 +189,11 @@ const tools = [
     },
     {
         name: 'sign_in_azure_devops',
-        description: 'Opens a window on the user\'s screen where they paste the Azure DevOps token of this client. The token is checked, encrypted by Windows and never shown to you. Never ask for it in chat.',
+        description: 'Opens Microsoft\'s sign-in window on the user\'s screen, for the Azure DevOps organization of this client. The source, the tasks and the check-in all use it. No token is needed: never ask for one.',
         input: { client: clientInput }, required: ['client'],
         run: ({ client }) => {
             const name = findClient(client);
-            return startJob(`sign-in of ${name}`, [{ script: 'sign-in', values: { Client: name, Window: true } }]);
+            return startJob(`sign-in of ${name}`, [{ script: 'sign-in', values: { Client: name } }]);
         },
     },
     {

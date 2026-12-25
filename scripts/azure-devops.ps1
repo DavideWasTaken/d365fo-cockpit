@@ -2,18 +2,9 @@
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 $clientDir = "$root\clients\$Client"
 $cfg = Get-Content "$clientDir\client.json" -Raw | ConvertFrom-Json
-$tokenFile = "$clientDir\token.dat"
 $workspace = "cockpit-$Client"
 
-function Get-Token {
-    if ($typedToken) { return $typedToken }   # sign-in.ps1, before it is saved
-    if (-not (Test-Path $tokenFile)) { return $null }
-    [Net.NetworkCredential]::new('', (Get-Content $tokenFile | ConvertTo-SecureString)).Password
-}
-
-# Sets the variables that need the client's Azure DevOps link.
-function Connect-Tfvc {
-    if (-not $cfg.tfvc.branch) { throw "$Client has no Azure DevOps branch. Give it to get-latest.ps1 the first time." }
+function Find-Tf {
     $script:tf = $env:TF_EXE
     if (-not $tf) {
         $script:tf = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -products * -latest `
@@ -21,26 +12,28 @@ function Connect-Tfvc {
             -find 'Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\TF.exe' | Select-Object -First 1
     }
     if (-not $tf) { throw 'TF.exe not found: install Visual Studio Team Explorer 2022.' }
-    $token = Get-Token
-    # With OAuth, TF.exe sends the token as it is. Without it, it can take the token for a Windows password. A test server on this PC uses the Windows user.
-    $script:login = @(if ($token -and $cfg.tfvc.collection -like 'https://*') { '/loginType:OAuth', "/login:.,$token" })
     $script:server = "/collection:$($cfg.tfvc.collection)"
+}
+
+# Sets the variables that need the client's Azure DevOps link.
+function Connect-Tfvc {
+    if (-not $cfg.tfvc.branch) { throw "$Client has no Azure DevOps branch. Give it to get-latest.ps1 the first time." }
+    Find-Tf
     $script:maps = [ordered]@{
         "$($cfg.tfvc.branch)/Metadata" = "$clientDir\src\Metadata"
-        "$($cfg.tfvc.branch)/Projects" = "$clientDir\src\Projects"
     }
 }
 
-# Runs TF.exe and returns its output. Never prints the arguments, which may hold the token.
+# Runs TF.exe and returns its output. It uses the Microsoft sign-in made with sign-in.ps1.
 function Invoke-Tf([string[]]$Arguments, [int[]]$Allowed = @(0)) {
     $ErrorActionPreference = 'Continue'
-    $script:tfOutput = & $tf vc @Arguments /noprompt @login 2>&1 | ForEach-Object { "$_" }
+    $script:tfOutput = & $tf vc @Arguments /noprompt 2>&1 | ForEach-Object { "$_" }
     $script:tfExit = $LASTEXITCODE
-    if ($tfOutput -match 'TF30063|TF400813') { throw "$Client is not authorized on $($cfg.tfvc.collection). Sign in with sign-in.ps1, or in Visual Studio." }
+    if ($tfOutput -match 'TF30063|TF400813') { throw "$Client is not authorized on $($cfg.tfvc.collection). Sign in with sign-in.ps1, with the account this client gave you." }
     if ($Allowed -notcontains $tfExit) { throw "TF.exe $($Arguments[0]) failed ($tfExit): $($tfOutput -join ' ')" }
 }
 
-# Stops unless the workspace maps exactly this client's two folders.
+# Stops unless the workspace maps exactly this client's folder.
 function Assert-Workspace {
     Invoke-Tf @('workfold', "/workspace:$workspace")
     $found = @($tfOutput | Where-Object { $_ -match '^\s*\$/' } | ForEach-Object { $_.Trim() })
@@ -82,25 +75,58 @@ function Get-PendingChanges {
 function ConvertTo-BranchPath([string[]]$Paths) {
     @($Paths -split ',' | Where-Object { $_.Trim() } | ForEach-Object {
         $file = $_.Trim().Replace('\', '/') -replace ('^' + [regex]::Escape("$clientDir\src\".Replace('\', '/'))), ''
-        "$($cfg.tfvc.branch)/$(if ($file -match '^(Metadata|Projects)/') { $file } else { "Metadata/$file" })"
+        "$($cfg.tfvc.branch)/$(if ($file -match '^Metadata/') { $file } else { "Metadata/$file" })"
     })
+}
+
+# An HTTP client of Microsoft's Team Explorer libraries, with the same sign-in as TF.exe. It never opens a window.
+function Connect-Api {
+    if ($http) { return }
+    Find-Tf
+    $folder = Split-Path $tf
+    if (-not ('TeamExplorerLibraries' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System; using System.IO; using System.Reflection;
+public static class TeamExplorerLibraries {
+    public static void Use(string folder) {
+        var ide = Path.GetFullPath(Path.Combine(folder, @"..\..\..\.."));
+        AppDomain.CurrentDomain.AssemblyResolve += (s, e) => {
+            foreach (var d in new[] { folder, Path.Combine(ide, "PrivateAssemblies"), Path.Combine(ide, "PublicAssemblies") }) {
+                var f = Path.Combine(d, new AssemblyName(e.Name).Name + ".dll");
+                if (File.Exists(f)) return Assembly.LoadFrom(f);
+            }
+            return null;
+        };
+    }
+}
+'@
+        [TeamExplorerLibraries]::Use($folder)
+        Add-Type -AssemblyName System.Net.Http
+        foreach ($n in 'Common', 'WebApi', 'Client.Interactive') { [void][Reflection.Assembly]::LoadFrom("$folder\Microsoft.VisualStudio.Services.$n.dll") }
+    }
+    $account = New-Object Microsoft.VisualStudio.Services.Client.VssClientCredentials
+    $account.PromptType = 'DoNotPrompt'
+    # Making the connection tells the account which organization it is for.
+    [void](New-Object Microsoft.VisualStudio.Services.WebApi.VssConnection([Uri]$cfg.tfvc.collection, $account))
+    $script:http = New-Object Net.Http.HttpClient((New-Object Microsoft.VisualStudio.Services.Common.VssHttpMessageHandler($account, (New-Object Microsoft.VisualStudio.Services.Common.VssHttpRequestSettings))))
+    $http.Timeout = [TimeSpan]::FromSeconds(100)
 }
 
 # Calls the REST API of the client's project, or of its whole organization. $Path starts after "_apis/".
 function Invoke-Api([string]$Path, [string]$Method = 'Get', $Body, [string]$ContentType = 'application/json', [switch]$Organization) {
-    $token = Get-Token
-    if (-not $token) { throw "$Client is not signed in to Azure DevOps. Use sign-in.ps1 -Client $Client" }
+    Connect-Api
     $project = if ($Organization) { '' } else { '/' + [Uri]::EscapeDataString($cfg.tfvc.branch.Split('/')[1]) }
-    $call = @{
-        Uri = "$($cfg.tfvc.collection)$project/_apis/$Path"; Method = $Method; ContentType = "$ContentType; charset=utf-8"; UseBasicParsing = $true
-        Headers = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(":$token")) }
+    $call = New-Object Net.Http.HttpRequestMessage((New-Object Net.Http.HttpMethod($Method.ToUpper())), "$($cfg.tfvc.collection)$project/_apis/$Path")
+    if ($Body) { $call.Content = New-Object Net.Http.StringContent((ConvertTo-Json -InputObject $Body -Depth 6), [Text.Encoding]::UTF8, $ContentType) }
+    try { $answer = $http.SendAsync($call).GetAwaiter().GetResult() } catch {
+        $why = $_.Exception.GetBaseException()
+        if ($why.GetType().Name -match 'Unauthorized') { throw "$Client is not signed in to Azure DevOps. Use sign-in.ps1 -Client $Client" }
+        throw "Azure DevOps did not answer to $Method ${Path}: $($why.Message)"
     }
-    if ($Body) { $call.Body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $Body -Depth 6)) }
-    try { $r = Invoke-RestMethod @call } catch {
-        $status = [int]$_.Exception.Response.StatusCode
-        if ($status -in 401, 403) { throw "$Client : the token is expired or lacks a permission. It needs Code (read and write) and Work Items (read and write)." }
-        throw "Azure DevOps answered $status to $Method $Path"
-    }
-    if ($r -is [string]) { throw "$Client : Azure DevOps asked for a sign-in, so the token is not valid." }   # it answers with a web page
-    $r
+    $status = [int]$answer.StatusCode
+    if ($status -in 401, 403) { throw "$Client : this account is not signed in, or may not do this ($Method $Path). Use sign-in.ps1 -Client $Client, or ask the client for the permission." }
+    if ($status -ge 300) { throw "Azure DevOps answered $status to $Method $Path" }
+    $text = $answer.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    if ($answer.Content.Headers.ContentType.MediaType -ne 'application/json') { throw "$Client : Azure DevOps asked for a sign-in. Use sign-in.ps1 -Client $Client" }   # it answers with a web page
+    $text | ConvertFrom-Json
 }

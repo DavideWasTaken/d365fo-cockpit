@@ -19,6 +19,6 @@ Both use the `dynamics-365` MCP server. Claude Code gets it from the plugin. Ano
 
 - Try a change with `claude --plugin-dir <this folder>`, and check it with `claude plugin validate .`
 - Never put client names, client code, Microsoft files or personal identifiers in this repository. Examples use fictitious clients.
-- Never ask for, print or store a password or token. `sign-in.ps1` is the only place where a person types one.
+- Never ask for, print or store a password or token. `sign-in.ps1` opens Microsoft's own sign-in window, and Windows keeps the result.
 - `clients\<name>\PackagesLocalDirectory` and `run\packages` contain junctions to shared files. Remove them one by one with `cmd /c rmdir`, never with a recursive delete.
 - Keep the repository in English.

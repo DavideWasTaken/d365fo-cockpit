@@ -40,7 +40,7 @@ Finish with the fictitious client DemoA: build it and run its tests.
   its license, and wait for my yes.
 - I download the LCS files myself. Give me the exact names and where to
   find them, then ask me for the folder.
-- Never ask for passwords or tokens in chat. I type them myself.
+- Never ask for passwords in chat. I type them myself.
 - Ask if I want Dynamics in the browser too.
 - If a step fails, show me the error and its cause.
 
@@ -161,7 +161,6 @@ C:\D365\                      change it with the D365_ROOT variable
   versions\<version>\         Microsoft files and the standard index, shared
   clients\<name>\
     client.json               version, packages, read-only packages, Azure DevOps branch
-    token.dat                 Azure DevOps token, encrypted by Windows for your user
     src\                      X++ source
     build\  out\              build output
     mcp\                      X++ index

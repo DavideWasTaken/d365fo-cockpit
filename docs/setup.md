@@ -48,7 +48,7 @@ Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurs
 
 The first `get-latest.ps1` creates a private workspace named `cockpit-Contoso` on the server, which its administrators can see. `set-packages.ps1` without packages lists what the source contains.
 
-The token typed in `sign-in.ps1` is encrypted by Windows and used for this client only. It needs *Code: read and write* and *Work Items: read and write*. With read permissions only, everything works except the check-in.
+`sign-in.ps1` opens Microsoft's own sign-in window, once for each client. Use the account that client gave you. The source, the tasks and the check-in all use it, with the permissions of that account, and there is no token to create.
 
 **Only if you also do the merges**, add the other branch as a second working copy. Without it, the client simply has its development branch:
 

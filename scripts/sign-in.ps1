@@ -1,30 +1,18 @@
-# Saves the Azure DevOps token of one client. You paste it in a window: it is checked, then encrypted by Windows.
-#   .\sign-in.ps1 -Client Contoso           in this terminal
-#   .\sign-in.ps1 -Client Contoso -Window   in a new window, and waits for it. The MCP server uses this
-param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client, [switch]$Window)
+# Signs in to the Azure DevOps organization of one client: Microsoft's own window, once, with the account this client gave you.
+# The source, the tasks and the check-in all use it. Windows keeps it for this user, and no password or token passes through here.
+#   .\sign-in.ps1 -Client Contoso
+param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\azure-devops.ps1"
 if (-not $cfg.tfvc.collection) { throw "$Client has no Azure DevOps organization in client.json." }
-if ($Window) {
-    Write-Host "$Client : a window is open on the screen, waiting for the token"
-    $p = Start-Process powershell -PassThru -Wait -WindowStyle Normal -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Client', $Client
-    if ($p.ExitCode -ne 0) { throw "$Client : the window was closed before a valid token was saved." }
-    Write-Host "$Client : signed in to $($cfg.tfvc.collection). Only this Windows user can read the token."
-    return
+Find-Tf
+# TF.exe also fails when the user has no workspace yet, so only the refusal counts.
+function Test-Refused { $ErrorActionPreference = 'Continue'; "$(& $tf vc workspaces $server /noprompt 2>&1)" -match 'TF30063|TF400813' }
+if (Test-Refused) {
+    Write-Host "$Client : the Microsoft sign-in is open on the screen"
+    # It shows only when TF.exe runs in a console of its own, with nothing reading its output.
+    Start-Process $tf -ArgumentList 'vc', 'workspaces', $server -Wait
+    if (Test-Refused) { throw "$Client : the sign-in was not completed, or this account cannot open $($cfg.tfvc.collection)." }
 }
-$Host.UI.RawUI.WindowTitle = "Azure DevOps sign-in: $Client"
-Write-Host "`nClient $Client, $($cfg.tfvc.collection)`n"
-Write-Host 'Create a token with the account this client gave you, only for this organization:'
-Write-Host "  $($cfg.tfvc.collection)/_usersSettings/tokens" -ForegroundColor Cyan
-Write-Host '  Code: Read and write.  Work Items: Read and write.'
-Write-Host '  With Read only, everything works except the check-in.'
-Write-Host "Paste it here with the right mouse button and press Enter. It stays hidden. Empty to cancel.`n"
-while ($true) {
-    $secret = Read-Host 'Token' -AsSecureString
-    if (-not $secret.Length) { exit 1 }
-    $script:typedToken = [Net.NetworkCredential]::new('', $secret).Password.Trim()
-    try { Invoke-Api 'tfvc/items?scopePath=$/&recursionLevel=None&api-version=7.1' -Organization | Out-Null; break } catch { Write-Host "Not accepted. $($_.Exception.Message)" -ForegroundColor Red }
-}
-$typedToken | ConvertTo-SecureString -AsPlainText -Force | ConvertFrom-SecureString | Set-Content $tokenFile
-Write-Host 'Saved. This window closes by itself.' -ForegroundColor Green
-Start-Sleep 2
+Invoke-Api 'tfvc/items?scopePath=$/&recursionLevel=None&api-version=7.1' -Organization | Out-Null
+Write-Host "$Client : signed in to $($cfg.tfvc.collection)"

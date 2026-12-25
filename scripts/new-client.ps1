@@ -19,7 +19,7 @@ $unknown = $ReadOnly | Where-Object { $Packages -notcontains $_ }
 if ($unknown) { throw "-ReadOnly names packages missing from -Packages: $($unknown -join ', ')" }
 $dir = "$root\clients\$Name"
 if (Test-Path $dir) { throw "Client $Name already exists." }
-New-Item -ItemType Directory "$dir\src\Metadata", "$dir\src\Projects", "$dir\build", "$dir\out" | Out-Null
+New-Item -ItemType Directory "$dir\src\Metadata", "$dir\build", "$dir\out" | Out-Null
 $cfg = [ordered]@{ name = $Name; version = $Version; packages = $Packages; readOnly = $ReadOnly }
 if ($Collection) { $cfg.tfvc = [ordered]@{ collection = $Collection.TrimEnd('/'); branch = $Branch } }
 [IO.File]::WriteAllText("$dir\client.json", ($cfg | ConvertTo-Json))   # no BOM

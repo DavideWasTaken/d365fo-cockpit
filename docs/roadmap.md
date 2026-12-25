@@ -68,7 +68,7 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 - Edits to read-only packages and to other clients are refused by the MCP server and by the hooks. A shell command could still change them, so review the pending changes before a check-in.
 - "Where is it used" searches the X++ index by name. A development VM also has Microsoft's cross-reference database, which is exact and covers relations, entity mappings and form fields. The local compiler has options to build one: not done yet.
 - Labels are indexed in en-US and it only.
-- Signing in to dev.azure.com with a token was not tried yet with `TF.exe`. Everything else was tried on a real Azure DevOps Server with TFVC.
+- Reading from dev.azure.com was tried with a real organization. Check-ins and merges were tried only on a real Azure DevOps Server with TFVC.
 - New Azure DevOps organizations have the creation of TFVC repositories turned off: Organization settings, Repositories. Existing repositories are not affected.
 - Asking a person before a check-in depends on Claude Code's hooks. Tried without a person present: the check-in was stopped in the default mode and in the one that skips permissions.
 - Only one client at a time can be open in the browser. Both would use `localhost`, so their sign-in cookies may collide.

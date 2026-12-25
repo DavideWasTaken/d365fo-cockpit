@@ -33,7 +33,7 @@ function Get-Candidates([string]$Path) {
 # Files that wait for a decision, as paths under the branch.
 function Get-Conflicts {
     Invoke-Tf (@('resolve', '/preview', '/recursive') + @($maps.Values)) -Allowed 0, 1, 100
-    if ($tfExit -ne 0) { $tfOutput | Where-Object { $_ -match '^((Metadata|Projects)\\.+?): ' } | ForEach-Object { $Matches[1].Replace('\', '/') } }
+    if ($tfExit -ne 0) { $tfOutput | Where-Object { $_ -match '^(Metadata\\.+?): ' } | ForEach-Object { $Matches[1].Replace('\', '/') } }
 }
 
 function Undo-All {
@@ -52,7 +52,7 @@ try {
     Assert-Workspace
 
     if ($Action -eq 'List') {
-        $found = @('Metadata', 'Projects' | ForEach-Object { Get-Candidates $_ } | Group-Object id | ForEach-Object { $_.Group[0] } | Sort-Object id)
+        $found = @(Get-Candidates 'Metadata' | Group-Object id | ForEach-Object { $_.Group[0] } | Sort-Object id)
         if ($WorkItem) {
             $item = Invoke-Api "wit/workitems/$($WorkItem)?`$expand=relations&api-version=7.1"
             $linked = @($item.relations | Where-Object { $_.url -match '^vstfs:///VersionControl/Changeset/(\d+)$' } | ForEach-Object { [int]($_.url -replace '^.*/') })
@@ -101,7 +101,7 @@ try {
     Invoke-Tf (@('get') + @($maps.Values) + '/recursive')   # a merge starts from the latest source
 
     $candidates = [ordered]@{}
-    foreach ($top in 'Metadata', 'Projects') { $candidates[$top] = @(Get-Candidates $top | ForEach-Object id) }
+    $candidates['Metadata'] = @(Get-Candidates 'Metadata' | ForEach-Object id)
     $missing = @($chosen | Where-Object { @($candidates.Values | ForEach-Object { $_ }) -notcontains $_ })
     if ($missing) { throw "Not waiting to be merged from $From : $($missing -join ', '). Nothing changed." }
 
@@ -110,7 +110,7 @@ try {
         $skip = 0
         do {
             $page = @((Invoke-Api "tfvc/changesets/$id/changes?`$top=1000&`$skip=$skip&api-version=7.1" -Organization).value)
-            $page | Where-Object { -not $_.item.isFolder -and $_.item.path -match ('^' + [regex]::Escape($From) + '/((Metadata|Projects)/.+)$') } |
+            $page | Where-Object { -not $_.item.isFolder -and $_.item.path -match ('^' + [regex]::Escape($From) + '/(Metadata/.+)$') } |
                 ForEach-Object { [pscustomobject]@{ id = $id; path = $_.item.path.Substring($From.Length + 1); type = $_.changeType } }
             $skip += 1000
         } while ($page.Count -eq 1000)

@@ -1,6 +1,7 @@
 # Runs SysTest classes against a client's local database, without a browser or a sign-in.
 #   .\run-tests.ps1 -Client Contoso                        every class extending SysTestCase in the client's packages
 #   .\run-tests.ps1 -Client Contoso -Tests MyRuleTest
+# Classes in "skipTests" of client.json are left out: tests that need the client's own data or call its external systems.
 param([Parameter(Mandatory)][string]$Client, [string[]]$Tests)
 $testStart = Get-Date
 $ErrorActionPreference = 'Stop'
@@ -18,7 +19,9 @@ if ($Tests) { $Tests = @($Tests -split ',') } else {
     $Tests = @(foreach ($p in $cfg.packages | Where-Object { $cfg.readOnly -notcontains $_ }) {
         Get-ChildItem "$clientDir\src\Metadata\$p\*\AxClass\*.xml" | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'extends\s+SysTestCase' -Quiet } | ForEach-Object BaseName
     })
-    if (-not $Tests) { Write-Host "$Client : no test classes"; Remove-Item $pending -ErrorAction SilentlyContinue; exit 0 }
+    $skipped = @($Tests | Where-Object { $cfg.skipTests -contains $_ })
+    if ($skipped) { Write-Host "$Client : skipped by client.json: $($skipped -join ', ')"; $Tests = @($Tests | Where-Object { $skipped -notcontains $_ }) }
+    if (-not $Tests) { Write-Host "$Client : no test classes to run"; Remove-Item $pending -ErrorAction SilentlyContinue; exit 0 }
 }
 
 if (-not (Test-Path "$run\database-ready")) { throw "Run sync-database.ps1 -Client $Client first." }

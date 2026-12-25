@@ -17,5 +17,6 @@ $file = "$root\clients\$copy\client.json"
 $new = Get-Content $file -Raw | ConvertFrom-Json
 $new.tfvc | Add-Member mergeFrom $cfg.tfvc.branch
 $new | Add-Member branchOf $Client   # one conversation may move between the branches of the same client
+if ($cfg.skipTests) { $new | Add-Member skipTests $cfg.skipTests }
 [IO.File]::WriteAllText($file, ($new | ConvertTo-Json))
 Write-Host "$copy : merges come from $($cfg.tfvc.branch)"

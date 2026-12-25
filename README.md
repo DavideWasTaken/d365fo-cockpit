@@ -5,7 +5,7 @@
 The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build and its own test environment. One plugin for [Claude Code](https://claude.com/claude-code) connects them: name a client and say what you need, from any folder, and Claude changes, builds and tests *that* client's code, and never mixes two clients.
 
 > [!NOTE]
-> Early stage. Build, MCP, local database, X++ tests, Dynamics in the browser and Azure DevOps (TFVC) work with fictitious clients on 10.0.45. What is missing is in the [roadmap](docs/roadmap.md).
+> Early stage. Build, MCP, local database, X++ tests, Dynamics in the browser and Azure DevOps (TFVC) work on 10.0.45. The [roadmap](docs/roadmap.md) lists every feature, where it was tried and what comes next.
 
 ## What you get
 
@@ -107,7 +107,7 @@ Everything that belongs to a client stays in that client's folder.
 
 ## What works today
 
-Tried on 10.0.45 with two [fictitious clients](examples) that own a package with the same name and different code.
+Measured on 10.0.45 with [fictitious clients](examples), two of which own a package with the same name and different code. Setup, get latest, build, database and index also ran on a real client.
 
 | Feature | Result |
 |---|---|
@@ -123,6 +123,7 @@ Tried on 10.0.45 with two [fictitious clients](examples) that own a package with
 | New client from a conversation | A fictitious client from nothing to ready in 9 minutes: packages, build, database, tests, index |
 | A field, from sentence to browser | "Add a Risk notes field, required for high-risk customers", said from an unrelated folder. Claude Code added field, rule and two tests, and all 6 passed. In Chrome the save was blocked without notes and worked with them. The browser steps were driven from a second conversation |
 | Broken rule | A limit was changed on purpose: the right test failed, with file and line, and passed again after the fix |
+| A real client | 7,000 files and six packages, third-party ones included: download 1.5 minutes, build 7 minutes with no errors, database 9 minutes, index 1 minute. Nothing in the index was missing |
 | Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. The check-in can associate the work item or resolve it. |
 | Merges | Optional, for who does them: move chosen changesets or a work item between branches, such as development and UAT. The merge is built and tested on the PC before the check-in, and you decide every conflict. |
 

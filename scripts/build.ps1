@@ -91,9 +91,15 @@ foreach ($p in $Packages) {
     # MSBuild runs the Microsoft best practice check but does not fail on it, so the result is shown here.
     $bpLog = "$dir\Dynamics.AX.$p.xppbp.log"
     $bp = @(Get-Content $bpLog -ErrorAction SilentlyContinue | Where-Object { $_ -match '^BestPractices (Error|Warning)' })
+    # A real client starts with thousands of old warnings, so only the ones that were not there before are listed.
+    $seenFile = "$dir\best-practices.txt"
+    $seen = if (Test-Path $seenFile) { New-Object 'Collections.Generic.HashSet[string]' (, [string[]]@(Get-Content $seenFile -Encoding utf8)) }
+    $keys = @($bp | ForEach-Object { $_ -replace '\[\(\d.*?\)\]:? ?' })   # without positions, which move when a line is added
+    $new = if ($seen) { @(for ($i = 0; $i -lt $bp.Count; $i++) { if (-not $seen.Contains($keys[$i])) { $bp[$i] } }) }
+    [IO.File]::WriteAllLines($seenFile, [string[]]$keys)
     if ($bp) {
-        Write-Host "  best practices: $(@($bp -match '^BestPractices Error').Count) errors, $(@($bp -match '^BestPractices Warning').Count) warnings. Full list: $bpLog"
-        $bp | Sort-Object | Select-Object -First 15 | ForEach-Object { Write-Host "  $_" }
+        Write-Host "  best practices: $(@($bp -match '^BestPractices Error').Count) errors, $(@($bp -match '^BestPractices Warning').Count) warnings$(if ($seen) { ", $(@($new).Count) new" }). Full list: $bpLog"
+        $new | Sort-Object | Select-Object -First 15 | ForEach-Object { Write-Host "  $_" }
     }
 }
 

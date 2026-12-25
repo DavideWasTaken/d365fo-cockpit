@@ -2,18 +2,30 @@
 
 The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O developer across several clients: get the source, change it with an AI assistant, build it, test it, move it between branches and keep every environment up to date.
 
-## Phases
+## Features
 
-| Phase | Result | Status |
+All of these work today. "Real client" means the source and the Azure DevOps organization of an authorized client. The others were tried with fictitious clients, on a real Azure DevOps Server with TFVC.
+
+| Feature | What it does | Tried on |
 |---|---|---|
-| 0. Foundation | Scripts and fictitious clients | Done |
-| 1. MCP | One Claude Code plugin for setup, clients, changes, tests and check-in. Each conversation is limited to one client | Done with fictitious clients |
-| 2. Get latest | One Azure DevOps organization, account and workspace per client | Done with a fictitious project |
-| 3. Local tests | Database and SysTest for each client, on the shared Dynamics programs, with no web site or sign-in | Done with a fictitious client |
-| 3b. Dynamics in the browser | Open a client's forms in Chrome, with IIS Express and no Docker | Done with one fictitious client |
-| 4. Branch merges | Move changes between the branches of a client, for who does the merges | Done with a fictitious project |
-| 5. Environment updates | Check custom code against a new Microsoft version and track every environment | In progress: design |
-| 6. First real client | An authorized client | Only after written permission |
+| One plugin for Claude Code | Setup, clients, changes, tests and check-in from a conversation, which stays on one client | Fictitious clients |
+| Client setup | Client, sign-in, branch, packages in dependency order, database, tests and index, guided by Claude | Real client |
+| Azure DevOps sign-in | Microsoft's own window, once per client. No password or token to handle | Real client |
+| Get latest | One organization, account and workspace per client, with a preview | Real client |
+| Local X++ build | Custom and third-party packages, with compiler errors and best practices | Real client |
+| X++ index | Microsoft standard shared per version, plus every model of the client | Real client |
+| Local database and SysTest | One database per client, on the shared Dynamics programs. No IIS, Docker or sign-in | Real client for the database, fictitious clients for the tests |
+| Dynamics in the browser | The client's forms in Chrome, with IIS Express | Fictitious client |
+| Work items and check-in | Only the chosen files, associate or resolve, and always after a person's yes | Fictitious clients |
+| Branch merges | Changesets or a work item from one branch to another, built and tested before the check-in | Fictitious clients |
+
+## Next
+
+| Feature | Status |
+|---|---|
+| Branches with a build on check-in | To do: follow the build, and wait for a gated one |
+| Exact "where is it used" | To do: the local compiler can build the cross-reference data, tried on one package |
+| Environment updates | Design, see below |
 
 ## How local tests run
 
@@ -35,9 +47,7 @@ A client works with its development branch alone. Who also does the merges adds 
 - Conflicts are never settled silently: Claude shows both sides and proposes, the user decides.
 - Hotfixes go back the same way, as [Microsoft recommends](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide): made in the release branch, then integrated into main.
 
-Still to do: branches with a build on check-in. Follow the build and report its result, and wait for a gated one before linking the work item.
-
-## In progress: environment updates
+## Design: environment updates
 
 Each client lists its environments (dev, test, UAT, production) with their version.
 
@@ -51,13 +61,13 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 
 | Task | In the cockpit |
 |---|---|
-| Get latest, pending changes, check-in, work items | Works today with a fictitious project |
+| Get latest, pending changes, check-in, work items | Works today |
 | Write and review X++ | MCP server with Claude |
 | Build and fix compile errors | Works today |
 | Best practice checks | With builds |
-| Unit tests (SysTest), database sync | Works today with a fictitious client |
-| Merges and hotfixes | Works today with a fictitious project |
-| Service updates, ISV updates | In progress |
+| Unit tests (SysTest), database sync | Works today |
+| Merges and hotfixes | Works today |
+| Service updates, ISV updates | Next |
 | Deployable packages | With environment updates. Microsoft [recommends a build environment](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/create-apply-deployable-package) for production packages, so the cockpit should start the client's pipeline |
 | Performance traces | Later |
 | Database refresh from production | Out of scope: client data stays in the client's environments |
@@ -66,7 +76,7 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 ## Known gaps
 
 - Edits to read-only packages and to other clients are refused by the MCP server and by the hooks. A shell command could still change them, so review the pending changes before a check-in.
-- "Where is it used" searches the X++ index by name. A development VM also has Microsoft's cross-reference database, which is exact and covers relations, entity mappings and form fields. The local compiler has options to build one: not done yet.
+- "Where is it used" searches the X++ index by name. A development VM also has Microsoft's cross-reference database, which is exact and covers relations, entity mappings and form fields. The local compiler can build one: not done yet.
 - Labels are indexed in en-US and it only.
 - Reading from dev.azure.com was tried with a real organization. Check-ins and merges were tried only on a real Azure DevOps Server with TFVC.
 - New Azure DevOps organizations have the creation of TFVC repositories turned off: Organization settings, Repositories. Existing repositories are not affected.

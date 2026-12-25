@@ -43,6 +43,7 @@ Tried on 10.0.45 with two [fictitious clients](examples) that own a package with
 | Local X++ build | Both clients build in parallel, 11 to 21 seconds per package |
 | Separate MCP servers | Two servers side by side. Each finds only its own customizations, and both find the standard |
 | Changes through MCP | A business rule was changed in one client, built, and the other client's files stayed untouched |
+| Agent loop | Two Claude Code sessions at once. One built a new rule and its tests, extending a read-only package instead of changing it. The other read two real compiler errors, fixed them and built again |
 | Indexing | Standard once per version, about 11 minutes. Then under a minute per client |
 | Get latest from TFVC | Separate account, workspace and folder per client. **Tried on a simulated server only** |
 
@@ -52,6 +53,7 @@ Measured disk use: about 6 GB of reference packages, 2 GB of standard source bef
 
 - Windows 10 or 11, about 25 GB free on an SSD for the first version and client
 - Visual Studio Build Tools 2022, with MSBuild
+- Claude Code and [Git for Windows](https://git-scm.com), for the agent loop
 - Python 3.8 or later, to extract the standard source
 - .NET SDK 8 or later, to build the bridge the MCP server writes through
 - Access to LCS, to download the Microsoft files with your own account
@@ -89,16 +91,15 @@ Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurs
 .\scripts\build.ps1 -Client DemoA
 ```
 
-**5. Start its MCP server, then connect Claude Code from another terminal.**
+**5. Open Claude Code in the client's folder.**
 
 ```powershell
 .\scripts\prepare-mcp.ps1 -Client DemoA
-.\scripts\start-mcp.ps1 -Client DemoA
+cd C:\D365\clients\DemoA
+claude
 ```
 
-```powershell
-claude mcp add --transport http demoa http://127.0.0.1:3001/mcp
-```
+Claude Code asks once to trust the folder and its MCP server, which it then starts by itself. For another MCP client, run `start-mcp.ps1` and connect to `http://127.0.0.1:<mcpPort>/mcp`, with the port from `client.json`.
 
 **6. Get the latest source of a real client**, once it is authorized. It never checks in, and never overwrites local edits.
 
@@ -110,13 +111,37 @@ claude mcp add --transport http demoa http://127.0.0.1:3001/mcp
 
 It needs Visual Studio Team Explorer 2022.
 
+Third-party packages go in `-Packages` too, and are named in `-ReadOnly` when you create the client. They are built, but the MCP server and Claude Code's edit tools refuse to change them.
+
+## The agent loop
+
+`prepare-mcp.ps1` writes four things in each client's folder, so a request in plain words becomes a checked change:
+
+| Piece | Role |
+|---|---|
+| `.mcp.json` | Starts the MCP server of this client only |
+| `CLAUDE.md` | Facts about the client: version, writable packages, commands, limits |
+| Skill [`xpp-change`](client-template/skills/xpp-change/SKILL.md) | The method, loaded when X++ has to change |
+| Hooks in `.claude/settings.json` | Send Claude back, once, if it tries to finish with a change that was not built |
+
+```mermaid
+flowchart LR
+    r["Request"] --> l["Look up<br/>real metadata"] --> c["Change"] --> b["Build and<br/>best practices"]
+    b -- "error" --> l
+    b -- "green" --> v["Check against<br/>the request"] --> d["Report"]
+    b -. "planned" .-> s["Database sync,<br/>start the AOS, SysTest"] -.-> v
+```
+
+The loop stops and asks a person after five failed builds, or when the same error survives two different fixes. It never checks in.
+
 ## Folder layout
 
 ```
 C:\D365\                      change it with the D365_ROOT variable
   versions\<version>\         Microsoft files and the standard index, shared
   clients\<name>\
-    client.json               version, packages, MCP port
+    client.json               version, packages, read-only packages, MCP port
+    CLAUDE.md  .mcp.json  .claude\   generated for Claude Code
     src\                      X++ source
     build\  out\              build output
     mcp\                      MCP configuration and index

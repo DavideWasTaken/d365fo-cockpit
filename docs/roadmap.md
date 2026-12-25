@@ -14,6 +14,18 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 | 5. Environment updates | Check custom code against a new Microsoft version and track every environment | In progress: design |
 | 6. First real client | An authorized client | Only after written permission |
 
+## Next: the runtime in the agent loop
+
+Today the loop ends with a green build and best practices. Once a local environment runs, every change also goes through these steps, and a failure sends it back to the code:
+
+1. Stop the client's AOS and copy the new binaries.
+2. Synchronize the database.
+3. Start the AOS and wait until it answers.
+4. Run the SysTest classes of the changed packages.
+5. Try the changed form in the browser with test data.
+
+A start takes minutes, so the loop builds after every change and starts the AOS only when the build is green.
+
 ## In progress: branch merges
 
 Each client lists its branches and their order, for example Dev, Main and Release.
@@ -52,8 +64,7 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 
 ## Known gaps
 
-- When the MCP server writes a change, it leaves backup files, an `XppMetadata` folder and empty folders in the source. Check-in has to filter them out.
-- Every package in `client.json` can be written to. ISV packages need a read-only mark.
+- Read-only packages are refused by the MCP server and by Claude Code's edit tools. A shell command could still change them, so review the pending changes before a check-in.
 - The MCP reference check accepted an invented field name in one test. The build remains the real proof.
 
 ## Design decisions

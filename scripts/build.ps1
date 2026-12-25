@@ -1,12 +1,15 @@
 # Builds the X++ packages of a client locally. No Azure DevOps, no database.
 #   .\build.ps1 -Client Contoso                       every package in client.json, in order
+#   .\build.ps1 -Client Contoso -Changed              only what changed since its last good build, plus what follows it
 #   .\build.ps1 -Client Contoso -Packages ContosoExt  only the given ones
-param([Parameter(Mandatory)][string]$Client, [string[]]$Packages)
+param([Parameter(Mandatory)][string]$Client, [string[]]$Packages, [switch]$Changed)
 $ErrorActionPreference = 'Stop'
+$buildStart = Get-Date
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 $clientDir = "$root\clients\$Client"
 $cfg = Get-Content "$clientDir\client.json" -Raw | ConvertFrom-Json
-if (-not $Packages) { $Packages = $cfg.packages }
+$complete = -not $Packages
+if ($complete) { $Packages = $cfg.packages } else { $Packages = @($Packages -split ',') }
 $refs = "$root\versions\$($cfg.version)"
 $source = "$clientDir\src\Metadata"
 $meta = "$clientDir\build\source"
@@ -22,8 +25,26 @@ $env:ReferenceFolder = (@('Platform', 'Application1', 'Application2', 'Applicati
     ForEach-Object { "$refs\Microsoft.Dynamics.AX.$_.DevALM.BuildXpp\ref\net40" }) + $meta + $out) -join ';'
 
 # The compiler writes XppMetadata next to the source, so it works on a copy and the TFVC folder stays clean.
-robocopy $source $meta /MIR /XD XppMetadata '$tf' /MT:8 /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy $source $meta /MIR /XD XppMetadata '$tf' /XF '*.backup-*' /MT:8 /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Source copy failed (robocopy $LASTEXITCODE)." }
+
+# Fingerprint of each package: its own files plus those of every package before it, because it may depend on them.
+$fingerprint = @{}
+$sha = [Security.Cryptography.SHA256]::Create()
+$previous = $cfg.version
+foreach ($p in $cfg.packages) {
+    $files = Get-ChildItem "$meta\$p" -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\XppMetadata\\' } |
+        ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }
+    $bytes = [Text.Encoding]::UTF8.GetBytes($previous + ($files -join "`n"))
+    $previous = $fingerprint[$p] = [BitConverter]::ToString($sha.ComputeHash($bytes))
+}
+if ($Changed) {
+    $Packages = @($Packages | Where-Object {
+        $last = "$clientDir\build\projects\$_\good-build.txt"
+        -not (Test-Path $last) -or (Get-Content $last -Raw) -ne $fingerprint[$_]
+    })
+    if (-not $Packages) { Write-Host "$Client : nothing changed since the last good build" }
+}
 
 foreach ($p in $Packages) {
     $descriptor = Get-ChildItem "$meta\$p\Descriptor\*.xml" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -31,6 +52,7 @@ foreach ($p in $Packages) {
     $model = ([xml](Get-Content $descriptor.FullName -Raw)).AxModelInfo.Name
     $dir = "$clientDir\build\projects\$p"
     New-Item -ItemType Directory -Force $dir | Out-Null
+    Remove-Item "$dir\good-build.txt" -ErrorAction SilentlyContinue
     @"
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -62,5 +84,18 @@ foreach ($p in $Packages) {
         Get-Content "$dir\Dynamics.AX.$p.xppc.log" -ErrorAction SilentlyContinue | Where-Object { $_ -match 'Error' } | Select-Object -First 30
         exit 1
     }
+    [IO.File]::WriteAllText("$dir\good-build.txt", $fingerprint[$p])
     Write-Host "$Client / $p : ok, $seconds s (version $($cfg.version))"
+
+    # MSBuild runs the Microsoft best practice check but does not fail on it, so the result is shown here.
+    $bpLog = "$dir\Dynamics.AX.$p.xppbp.log"
+    $bp = @(Get-Content $bpLog -ErrorAction SilentlyContinue | Where-Object { $_ -match '^BestPractices (Error|Warning)' })
+    if ($bp) {
+        Write-Host "  best practices: $(@($bp -match '^BestPractices Error').Count) errors, $(@($bp -match '^BestPractices Warning').Count) warnings. Full list: $bpLog"
+        $bp | Sort-Object | Select-Object -First 15 | ForEach-Object { Write-Host "  $_" }
+    }
 }
+
+# The stop hook waits for this: every change made before the build started has now been built.
+$pending = Get-Item "$clientDir\build\needs-build" -ErrorAction SilentlyContinue
+if ($complete -and $pending -and $pending.LastWriteTime -lt $buildStart) { Remove-Item $pending }

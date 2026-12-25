@@ -212,4 +212,8 @@ This repository contains no client code, no Microsoft files and no credentials, 
 - [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) (MIT), the MCP server used here, installed from npm and not modified
 - [D365FinOps-DevOnDocker](https://github.com/celuxcwb/D365FinOps-DevOnDocker) (MIT), whose notes on running Dynamics outside a VM helped to build the local test environment
 
+## License
+
+[MIT](LICENSE). It covers the scripts and examples in this repository only. The Microsoft files you download from LCS stay under Microsoft's own license, and are never included here.
+
 Not affiliated with Microsoft. Dynamics 365 and Finance and Operations are Microsoft trademarks.

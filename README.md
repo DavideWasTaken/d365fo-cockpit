@@ -17,30 +17,22 @@ The Microsoft side of Dynamics is stored once per version and shared. On top of 
 
 ```mermaid
 flowchart TB
-    ms[("Shared Microsoft Dynamics, one copy per version<br/>compiler, standard source, programs that run Dynamics")]
+    ms["Shared Microsoft Dynamics, one copy per version<br/>compiler, standard source, programs that run Dynamics"]
     subgraph A["Client A"]
         direction TB
-        ca["Claude session A"] <--> ma["MCP server A"]
-        ma <--> sa["Custom X++ of A"]
-        sa --> ba["Local build"]
-        ba -.-> ta["Test environment A<br/>shared Dynamics + custom code of A"]
-        da[("Database A")] -.- ta
-        ta -. "test results" .-> ca
+        ca["Claude session A"] --> ma["MCP server A"] --> sa["Custom X++ of A"] --> ba["Local build"]
+        ba -.-> ta["Test environment A<br/>shared Dynamics<br/>+ custom code of A"] -.-> da[("Database A")]
     end
     subgraph B["Client B"]
         direction TB
-        cb["Claude session B"] <--> mb["MCP server B"]
-        mb <--> sb["Custom X++ of B"]
-        sb --> bb["Local build"]
-        bb -.-> tb["Test environment B<br/>shared Dynamics + custom code of B"]
-        db[("Database B")] -.- tb
-        tb -. "test results" .-> cb
+        cb["Claude session B"] --> mb["MCP server B"] --> sb["Custom X++ of B"] --> bb["Local build"]
+        bb -.-> tb["Test environment B<br/>shared Dynamics<br/>+ custom code of B"] -.-> db[("Database B")]
     end
     ms --> A
     ms --> B
 ```
 
-Dotted lines are in progress.
+Dotted lines are in progress. Test results go back to the same Claude session, which fixes the code and tries again.
 
 | | Shared by clients on the same version | Separate for each client |
 |---|---|---|

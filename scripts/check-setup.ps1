@@ -11,21 +11,26 @@ function Test-Command([string]$Name) { [bool](Get-Command $Name -ErrorAction Sil
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $found = { param($component, $file) (Test-Path $vswhere) -and [bool](& $vswhere -products * -requires $component -find $file) }
 
+$versions = @(Get-ChildItem "$root\versions" -Directory -ErrorAction SilentlyContinue)
+$bridges = $versions -and -not ($versions | Where-Object { -not (Test-Path "$root\tools\bridge-$($_.Name)\D365MetadataBridge.exe") })
+
 Write-Host 'This PC'
+Show-Check 'Git' (Test-Command git) 'install Git for Windows'
 Show-Check 'MSBuild' (& $found 'Microsoft.Component.MSBuild' 'MSBuild\Current\Bin\MSBuild.exe') 'install Visual Studio Build Tools 2022'
 Show-Check 'TF.exe, for real clients' (& $found 'Microsoft.VisualStudio.TeamExplorer' 'Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\TF.exe') 'install Visual Studio Team Explorer 2022'
 Show-Check 'Python' (Test-Command python) 'install Python 3.8 or later'
+# Used once per Dynamics version, to build the MCP bridge. "dotnet" alone may be the runtime without the SDK.
+Show-Check '.NET SDK, to add a version' ($bridges -or ((Test-Command dotnet) -and [bool](dotnet --list-sdks))) 'install .NET SDK 8 or later'
 Show-Check 'Claude Code' (Test-Command claude) 'install Claude Code'
 Show-Check 'Node.js and MCP server' ((Test-Path "$root\tools\node24\node.exe") -and (Test-Path "$root\tools\mcp\node_modules\d365fo-mcp\dist\index.js")) 'install-tools.ps1'
 Show-Check 'SQL Server and ODBC driver, for tests' ((Get-Service MSSQLSERVER -ErrorAction SilentlyContinue) -and (Get-OdbcDriver -Name 'ODBC Driver 17 for SQL Server' -Platform '64-bit' -ErrorAction SilentlyContinue)) 'install-sql.ps1 -AcceptLicenses'
 Show-Check 'Dynamics test runner setting' ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Dynamics\AX\Development' -ErrorAction SilentlyContinue).CompatibilityMode -eq '1') 'install-sql.ps1 -AcceptLicenses'
 
-Write-Host 'To open Dynamics in the browser'
+Write-Host 'To open Dynamics in the browser, optional'
 Show-Check 'IIS Express' (Test-Path "$env:ProgramFiles\IIS Express\iisexpress.exe") 'install IIS Express 10'
-Show-Check 'sign-in settings' (Test-Path "$root\sign-in.json") 'see "Dynamics in the browser" in the README'
+Show-Check 'sign-in settings' (Test-Path "$root\sign-in.json") 'see "Dynamics in the browser" in docs/setup.md'
 Show-Check 'performance counters' ([Diagnostics.PerformanceCounterCategory]::Exists('Microsoft Dynamics AX Forms Server')) 'start-dynamics.ps1 registers them'
 
-$versions = @(Get-ChildItem "$root\versions" -Directory -ErrorAction SilentlyContinue)
 if (-not $versions) { Show-Check 'a Dynamics version' $false 'add-version.ps1 -Version <version> -From <folder with the LCS files>' }
 foreach ($v in $versions) {
     Write-Host "Version $($v.Name)"

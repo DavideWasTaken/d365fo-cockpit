@@ -57,7 +57,7 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 | Merges and hotfixes | In progress |
 | Service updates, ISV updates | In progress |
 | Deployable packages | With environment updates. Microsoft [recommends a build environment](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/create-apply-deployable-package) for production packages, so the cockpit should start the client's pipeline |
-| Performance traces, debugging | Later |
+| Performance traces | Later |
 | Database refresh from production | Out of scope: client data stays in the client's environments |
 | Applying updates to production | Out of scope: an administrator's task |
 

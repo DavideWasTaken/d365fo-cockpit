@@ -1,0 +1,71 @@
+# Setup, step by step
+
+Most people let an AI agent do this, with the prompt in the [README](../README.md#install-it-with-your-ai-agent). These are the same steps by hand.
+
+Run the commands in PowerShell, from the repository folder. At any point, `.\scripts\check-setup.ps1` lists what is ready and what is missing, with the command that fixes it.
+
+**1. Install the tools.** SQL Server is used only for the test databases: it listens on this PC only, takes at most 4 GB of memory and starts on demand. The script also sets the machine value that lets the Dynamics test runner use one database per client. Read the licenses of SQL Server 2022 Developer and ODBC Driver 17 first.
+
+```powershell
+.\scripts\install-tools.ps1
+.\scripts\install-sql.ps1 -AcceptLicenses
+```
+
+**2. Add a Dynamics version, once.** Download these files from LCS, Shared asset library, into one folder:
+
+| Files | Used for |
+|---|---|
+| Five NuGet packages: `Platform.CompilerPackage`, `Platform.DevALM.BuildXpp`, and `Application1`, `Application2`, `ApplicationSuite` (each `.DevALM.BuildXpp`) | Building |
+| Application package, `FinanceAndOperations_*_Application.zip` | Standard X++ source, and the programs that run Dynamics |
+| `Microsoft Dynamics 365 Finance + Operations (on-premises), Version 10.0.45 Empty Data.zip`, asset type **Model** | Every test database starts as a copy of it: license, configuration and roles, no business data |
+
+```powershell
+.\scripts\add-version.ps1 -Version 10.0.45 -From D:\Downloads\10.0.45
+```
+
+**3. Try it with a fictitious client.** [DemoA](../examples) needs no server.
+
+```powershell
+.\scripts\new-client.ps1 -Name DemoA -Version 10.0.45 -Packages DemoBase,DemoExt
+Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurse
+.\scripts\prepare-client.ps1 -Client DemoA
+```
+
+`prepare-client.ps1` builds the packages, creates the local database, runs the tests and prepares the MCP server. The first time for a client takes long, because Dynamics checks every table and view. After that, only what changed is updated: seconds for code, up to 3 minutes when a field is added to a central table such as customers.
+
+**4. Add a real client**, once it is authorized. Third-party packages go in `-Packages` too, and are named in `-ReadOnly`: they are built, but nobody can change them from here.
+
+```powershell
+.\scripts\new-client.ps1 -Name Contoso -Version 10.0.45 -Packages ContosoBase,ContosoExt,IsvTool -ReadOnly IsvTool
+.\scripts\get-latest.ps1 -Client Contoso -SignIn
+.\scripts\get-latest.ps1 -Client Contoso -Collection https://dev.azure.com/contoso -Branch '$/ERP/Trunk/Main' -Preview
+.\scripts\get-latest.ps1 -Client Contoso
+.\scripts\prepare-client.ps1 -Client Contoso
+```
+
+The token typed at `-SignIn` is encrypted by Windows and used for this client only. It needs *Code: read and write* and *Work Items: read and write*. With read permissions only, everything works except the check-in.
+
+## Dynamics in the browser
+
+Optional: builds and tests do not need it. Microsoft's own web site runs in IIS Express, with the client's build and the client's database, and refuses connections from any other computer.
+
+**Once per PC**, register an application in Microsoft Entra, in *your own* company and never in a client's:
+
+1. In the [Entra admin center](https://entra.microsoft.com), App registrations, New registration: any name, accounts of this organization only.
+2. Add a redirect address of type *Web* for each client: `https://localhost:<port>/`. The port is the client's MCP port plus 41300, so 3002 becomes 44302. `start-dynamics.ps1` prints the address.
+3. Write the identifiers and your user in `C:\D365\sign-in.json`. There is no secret to create.
+
+```json
+{ "tenant": "<directory id>", "application": "<application id>", "user": "you@company.com" }
+```
+
+Then, for any client:
+
+```powershell
+.\scripts\start-dynamics.ps1 -Client DemoA
+.\scripts\start-dynamics.ps1 -Client DemoA -Stop
+```
+
+The first time, Windows asks for administrator rights twice: for a local certificate and for the performance counters Dynamics expects. Your user becomes the administrator of the client's local database. Run the command again after a build, because the site loads the code when it starts.
+
+The database starts empty, so a form may ask for basic data, such as a currency, before it saves.

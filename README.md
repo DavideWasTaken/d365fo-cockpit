@@ -7,11 +7,63 @@ The Microsoft side of Dynamics is stored once per version and shared. On top of 
 > [!NOTE]
 > Early stage. Build, MCP, local database, X++ tests and Dynamics in the browser work with fictitious clients on 10.0.45. Azure DevOps was tried on a simulated server only: see the [roadmap](docs/roadmap.md).
 
-## Why
+## What you get
 
-- A development VM per client is slow to start, expensive to keep and awkward to switch between.
-- Building X++ needs only the compiler and the reference packages, which Microsoft ships as NuGet packages in LCS.
-- AI assistants guess X++ method names and fields unless they can read the real metadata.
+- **No development VM.** Nothing to start, stop, patch or wait for, and no Azure bill for it. A cloud-hosted development VM is [paid by whoever owns the Azure subscription](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview), and its disks [cost money even while it is off](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
+- **Changes tried on your PC.** Build, tests and Dynamics itself run locally, with no deployment to a cloud environment in between.
+- **One more client costs little.** Microsoft's files are stored once per version. Each client adds about 4.5 GB, plus its own code.
+- **Clients never mix.** Source, build, database, web address and AI assistant are separate, even when two clients have a package with the same name.
+- **The AI reads the real code.** It looks up fields and methods in the standard and in that client's customizations, instead of guessing.
+- **The AI checks its own work.** It changes, builds, tests and corrects itself, then reports. See [the agent loop](#the-agent-loop).
+- **You decide what is checked in**, after seeing the files, the work item and the comment.
+
+**Limits today:** tried with fictitious clients on 10.0.45 only, never on a freshly installed PC. Source control is Azure DevOps with TFVC, not Git. The local database starts empty. Test and production environments, and Dynamics licenses, are still needed as before.
+
+## Install it with your AI agent
+
+Paste this into [Claude Code](https://claude.com/claude-code) on the PC you want to use. It installs what is missing, asks before each step that needs you, and ends with a working fictitious client.
+
+```text
+Set up D365FO Cockpit on this Windows PC, so I can build and test
+Dynamics 365 F&O customizations without a development VM.
+
+1. Clone https://github.com/DavideWasTaken/d365fo-cockpit into
+   C:\D365\cockpit, then read AGENTS.md and follow "Set up a PC".
+2. Run scripts\check-setup.ps1. It changes nothing and lists what is missing.
+3. Fix one missing item at a time, then run the check again.
+4. Finish with the fictitious client DemoA: build it and run its tests.
+
+Rules:
+- Before installing anything, tell me what it is, where it comes from and
+  its license, and wait for my yes.
+- I download the LCS files myself. Give me the exact names and where to
+  find them, then ask me for the folder.
+- Warn me before Windows asks for administrator rights.
+- Never ask for passwords or tokens in chat. I type them myself.
+- Ask if I want Dynamics in the browser. If so, guide me through the Entra
+  app, in my own company and never in a client's.
+- Do not connect to a real client until I confirm I have their permission.
+- If a step fails, show me the error and its cause. Never work around
+  licenses, sign-in or security settings.
+
+At the end, tell me what works, what is missing, and what to ask you next.
+```
+
+What stays with you: downloading Microsoft's files from LCS, accepting licenses, confirming the Windows prompts and signing in.
+
+Another agent can follow the same instructions. The automatic checks after a change are written for Claude Code only.
+
+## Requirements
+
+- Windows 10 or 11, about 45 GB free on an SSD for the first version and client, and 16 GB of memory or more
+- Visual Studio Build Tools 2022 with MSBuild, and Team Explorer 2022 for real clients
+- Claude Code and [Git for Windows](https://git-scm.com)
+- Python 3.8 or later, and .NET SDK 8 or later to prepare a Dynamics version
+- Access to LCS, to download the Microsoft files with your own account
+
+Node.js, the MCP server, SQL Server Developer and the ODBC driver are installed by the scripts. Docker and the full IIS are not needed. IIS Express 10 and a Microsoft Entra app are needed only to open Dynamics in the browser.
+
+Every step by hand, including adding a real client and opening Dynamics in the browser: [docs/setup.md](docs/setup.md).
 
 ## How it works
 
@@ -66,61 +118,6 @@ Tried on 10.0.45 with two [fictitious clients](examples) that own a package with
 
 Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests and the browser, add 12 GB of Dynamics programs per version and about 2 GB of database per client.
 
-## Requirements
-
-- Windows 10 or 11, about 45 GB free on an SSD for the first version and client, and 16 GB of memory or more
-- Visual Studio Build Tools 2022 with MSBuild, and Team Explorer 2022 for real clients
-- Claude Code and [Git for Windows](https://git-scm.com)
-- Python 3.8 or later, and .NET SDK 8 or later
-- Access to LCS, to download the Microsoft files with your own account
-
-Node.js, the MCP server, SQL Server Developer and the ODBC driver are installed by the scripts. Docker and the full IIS are not needed. IIS Express 10 and a Microsoft Entra app are needed only to open Dynamics in the browser.
-
-## Setup
-
-Run the commands in PowerShell, from this folder. At any point, `.\scripts\check-setup.ps1` lists what is ready and what is missing, with the command that fixes it. You can also open Claude Code here and ask it to set up the PC.
-
-**1. Install the tools.** SQL Server is used only for the test databases: it listens on this PC only, takes at most 4 GB of memory and starts on demand. The script also sets the machine value that lets the Dynamics test runner use one database per client. Read the licenses of SQL Server 2022 Developer and ODBC Driver 17 first.
-
-```powershell
-.\scripts\install-tools.ps1
-.\scripts\install-sql.ps1 -AcceptLicenses
-```
-
-**2. Add a Dynamics version, once.** Download these files from LCS, Shared asset library, into one folder:
-
-| Files | Used for |
-|---|---|
-| Five NuGet packages: `Platform.CompilerPackage`, `Platform.DevALM.BuildXpp`, and `Application1`, `Application2`, `ApplicationSuite` (each `.DevALM.BuildXpp`) | Building |
-| Application package, `FinanceAndOperations_*_Application.zip` | Standard X++ source, and the programs that run Dynamics |
-| `Microsoft Dynamics 365 Finance + Operations (on-premises), Version 10.0.45 Empty Data.zip`, asset type **Model** | Every test database starts as a copy of it: license, configuration and roles, no business data |
-
-```powershell
-.\scripts\add-version.ps1 -Version 10.0.45 -From D:\Downloads\10.0.45
-```
-
-**3. Try it with a fictitious client.** [DemoA](examples) needs no server.
-
-```powershell
-.\scripts\new-client.ps1 -Name DemoA -Version 10.0.45 -Packages DemoBase,DemoExt
-Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurse
-.\scripts\prepare-client.ps1 -Client DemoA
-```
-
-`prepare-client.ps1` builds the packages, creates the local database, runs the tests and prepares the MCP server. The first time for a client takes long, because Dynamics checks every table and view. After that, only what changed is updated: seconds for code, up to 3 minutes when a field is added to a central table such as customers.
-
-**4. Add a real client**, once it is authorized. Third-party packages go in `-Packages` too, and are named in `-ReadOnly`: they are built, but nobody can change them from here.
-
-```powershell
-.\scripts\new-client.ps1 -Name Contoso -Version 10.0.45 -Packages ContosoBase,ContosoExt,IsvTool -ReadOnly IsvTool
-.\scripts\get-latest.ps1 -Client Contoso -SignIn
-.\scripts\get-latest.ps1 -Client Contoso -Collection https://dev.azure.com/contoso -Branch '$/ERP/Trunk/Main' -Preview
-.\scripts\get-latest.ps1 -Client Contoso
-.\scripts\prepare-client.ps1 -Client Contoso
-```
-
-The token typed at `-SignIn` is encrypted by Windows and used for this client only. It needs *Code: read and write* and *Work Items: read and write*. With read permissions only, everything works except the check-in.
-
 ## Daily use
 
 Open Claude Code in this folder and say what you need:
@@ -132,31 +129,6 @@ Claude opens a window in Contoso's folder, with Contoso's MCP server, and the wo
 For two clients, ask twice: each one has its own window. You can also open a client directly with `.\scripts\open-client.ps1 -Client Contoso`.
 
 Claude Code asks once per client to trust the folder and its MCP server.
-
-## Dynamics in the browser
-
-Optional: builds and tests do not need it. Microsoft's own web site runs in IIS Express, with the client's build and the client's database, and refuses connections from any other computer.
-
-**Once per PC**, register an application in Microsoft Entra, in *your own* company and never in a client's:
-
-1. In the [Entra admin center](https://entra.microsoft.com), App registrations, New registration: any name, accounts of this organization only.
-2. Add a redirect address of type *Web* for each client: `https://localhost:<port>/`. The port is the client's MCP port plus 41300, so 3002 becomes 44302. `start-dynamics.ps1` prints the address.
-3. Write the identifiers and your user in `C:\D365\sign-in.json`. There is no secret to create.
-
-```json
-{ "tenant": "<directory id>", "application": "<application id>", "user": "you@company.com" }
-```
-
-Then, for any client:
-
-```powershell
-.\scripts\start-dynamics.ps1 -Client DemoA
-.\scripts\start-dynamics.ps1 -Client DemoA -Stop
-```
-
-The first time, Windows asks for administrator rights twice: for a local certificate and for the performance counters Dynamics expects. Your user becomes the administrator of the client's local database. Run the command again after a build, because the site loads the code when it starts.
-
-The database starts empty, so a form may ask for basic data, such as a currency, before it saves.
 
 ## The agent loop
 

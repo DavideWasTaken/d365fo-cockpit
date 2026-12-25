@@ -1,1 +1,0 @@
-﻿RigaBloccata=Line amount %1 exceeds the maximum of %2 for the customer risk class.

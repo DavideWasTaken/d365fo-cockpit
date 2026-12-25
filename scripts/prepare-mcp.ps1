@@ -1,0 +1,81 @@
+# Prepares the MCP index of a client: copies the standard index and adds the client's custom packages.
+# The standard index is built once per version, the first time it is needed.
+#   .\prepare-mcp.ps1 -Client Contoso
+param([Parameter(Mandatory)][string]$Client)
+$ErrorActionPreference = 'Stop'
+$root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
+$clientDir = "$root\clients\$Client"
+$cfg = Get-Content "$clientDir\client.json" -Raw | ConvertFrom-Json
+$versionDir = "$root\versions\$($cfg.version)"
+$standard = "$versionDir\PackagesLocalDirectory"
+$node = "$root\tools\node24\node.exe"
+$indexScripts = "$root\tools\mcp\node_modules\d365fo-mcp\dist\scripts"
+if (-not (Test-Path $standard)) { throw "Standard source not found in $standard. Run extract_standard.py first." }
+
+function Write-Config([string]$Dir, [string]$PackagesPath, [string]$Mode, [hashtable]$ClientSettings) {
+    New-Item -ItemType Directory -Force "$Dir\data", "$Dir\metadata" | Out-Null
+    $c = [ordered]@{
+        version     = 1
+        environment = [ordered]@{ type = 'traditional'; packagePath = $PackagesPath }
+        index       = [ordered]@{
+            extractMode = $Mode; includeLabels = $true; labelLanguages = @('en-US', 'it'); storeObjectSource = $false
+            dbPath = './data/xpp-metadata.db'; labelsDbPath = './data/xpp-metadata-labels.db'; metadataPath = './metadata'
+        }
+    }
+    if ($ClientSettings) {
+        $c.environment.customModels = $ClientSettings.packages
+        $c.server = $ClientSettings.server
+        $c.workspace = $ClientSettings.workspace
+        $c.bridge = @{ exePath = "$root\tools\bridge-$($cfg.version)\D365MetadataBridge.exe" }
+    }
+    [IO.File]::WriteAllText("$Dir\d365fo-mcp.json", ($c | ConvertTo-Json -Depth 5))   # no BOM
+}
+
+# One folder with standard and custom packages, as on a development VM, made only of junctions.
+# To remove it, delete each junction with "cmd /c rmdir". A recursive delete could reach the real files.
+function Update-PackagesFolder([string]$Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    $links = @{ bin = "$versionDir\Microsoft.Dynamics.AX.Platform.CompilerPackage" }
+    foreach ($origin in $standard, "$clientDir\src\Metadata") {
+        foreach ($p in [IO.Directory]::GetDirectories($origin)) { $links[(Split-Path $p -Leaf)] = $p }
+    }
+    foreach ($name in $links.Keys) {
+        if (-not (Test-Path "$Dir\$name")) { New-Item -ItemType Junction -Path "$Dir\$name" -Value $links[$name] | Out-Null }
+    }
+}
+
+function Invoke-Index([string]$Dir) {
+    $env:D365FO_CONFIG = "$Dir\d365fo-mcp.json"
+    foreach ($s in 'extract-metadata.js', 'build-database.js') {
+        & $node '--max-old-space-size=6144' "$indexScripts\$s" > "$Dir\$s.log"
+        if ($LASTEXITCODE -ne 0) { throw "$s failed. Details in $Dir\$s.log" }
+    }
+}
+
+$standardIndex = "$versionDir\mcp"
+if (-not (Test-Path "$standardIndex\complete")) {
+    Write-Host "Building the standard index for $($cfg.version). This can take a while."
+    Write-Config $standardIndex $standard 'standard'
+    Invoke-Index $standardIndex
+    New-Item -ItemType File "$standardIndex\complete" | Out-Null
+}
+
+# One fixed port per client, assigned once.
+if (-not $cfg.PSObject.Properties['mcpPort']) {
+    $used = Get-ChildItem "$root\clients\*\client.json" | ForEach-Object { (Get-Content $_ -Raw | ConvertFrom-Json).mcpPort }
+    $port = 3001; while ($used -contains $port) { $port++ }
+    $cfg | Add-Member mcpPort $port
+    [IO.File]::WriteAllText("$clientDir\client.json", ($cfg | ConvertTo-Json))
+}
+
+$start = Get-Date
+$dir = "$clientDir\mcp"
+Update-PackagesFolder "$clientDir\PackagesLocalDirectory"
+Write-Config $dir "$clientDir\PackagesLocalDirectory" 'custom' @{
+    packages  = @($cfg.packages)
+    server    = @{ port = $cfg.mcpPort; host = '127.0.0.1' }
+    workspace = @{ modelName = $cfg.packages[-1]; models = @($cfg.packages) }   # the only packages the server may write to
+}
+Copy-Item "$standardIndex\data\*.db" "$dir\data" -Force
+Invoke-Index $dir
+Write-Host "$Client : index ready in $([int]((Get-Date) - $start).TotalSeconds) s, port $($cfg.mcpPort)"

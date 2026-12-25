@@ -1,5 +1,0 @@
-﻿ClasseRischio=Classe di rischio
-Basso=Basso
-Medio=Medio
-Alto=Alto
-FidoObbligatorio=Il cliente %1 è ad alto rischio: indicare il fido.

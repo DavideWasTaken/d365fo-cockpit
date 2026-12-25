@@ -1,1 +1,0 @@
-﻿RigaBloccata=Importo riga %1 oltre il massimo di %2 per la classe di rischio del cliente.

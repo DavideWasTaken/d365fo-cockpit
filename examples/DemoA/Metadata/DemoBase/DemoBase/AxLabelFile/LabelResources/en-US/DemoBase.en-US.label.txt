@@ -1,0 +1,5 @@
+﻿RiskClass=Risk class
+Low=Low
+Medium=Medium
+High=High
+CreditLimitRequired=Customer %1 is high risk: enter a credit limit.

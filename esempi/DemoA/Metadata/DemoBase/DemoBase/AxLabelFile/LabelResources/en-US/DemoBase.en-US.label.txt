@@ -1,5 +1,0 @@
-﻿ClasseRischio=Risk class
-Basso=Low
-Medio=Medium
-Alto=High
-FidoObbligatorio=Customer %1 is high risk: enter a credit limit.

@@ -1,0 +1,5 @@
+* text=auto
+# X++ metadata and labels use CRLF, as Visual Studio writes them
+*.xml text eol=crlf
+*.label.txt text eol=crlf
+*.ps1 text eol=crlf

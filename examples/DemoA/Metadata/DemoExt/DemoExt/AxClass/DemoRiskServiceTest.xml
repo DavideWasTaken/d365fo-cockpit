@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>DemoRiskServiceTest</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Tests of the customer risk rules.
+/// </summary>
+public class DemoRiskServiceTest extends SysTestCase
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>highRiskAboveLimit</Name>
+				<Source><![CDATA[
+    [SysTestMethod]
+    public void highRiskAboveLimit()
+    {
+        this.assertFalse(DemoRiskService::isLineAllowed(DemoRiskClass::High, 1000.01));
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>highRiskAtLimit</Name>
+				<Source><![CDATA[
+    [SysTestMethod]
+    public void highRiskAtLimit()
+    {
+        this.assertTrue(DemoRiskService::isLineAllowed(DemoRiskClass::High, 1000));
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>lowRiskHasNoLimit</Name>
+				<Source><![CDATA[
+    [SysTestMethod]
+    public void lowRiskHasNoLimit()
+    {
+        this.assertTrue(DemoRiskService::isLineAllowed(DemoRiskClass::Low, 999999));
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

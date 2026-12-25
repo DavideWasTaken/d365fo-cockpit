@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxEnum xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>DemoRiskClass</Name>
+	<Label>@DemoBase:RiskClass</Label>
+	<UseEnumValue>No</UseEnumValue>
+	<EnumValues>
+		<AxEnumValue>
+			<Name>Low</Name>
+			<Label>@DemoBase:Low</Label>
+		</AxEnumValue>
+		<AxEnumValue>
+			<Name>Medium</Name>
+			<Label>@DemoBase:Medium</Label>
+			<Value>1</Value>
+		</AxEnumValue>
+		<AxEnumValue>
+			<Name>High</Name>
+			<Label>@DemoBase:High</Label>
+			<Value>2</Value>
+		</AxEnumValue>
+	</EnumValues>
+</AxEnum>

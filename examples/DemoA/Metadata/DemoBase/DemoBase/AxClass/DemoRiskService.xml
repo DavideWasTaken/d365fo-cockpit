@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>DemoRiskService</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Customer risk rules, with no database access.
+/// </summary>
+public final class DemoRiskService
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>maxLineAmount</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Maximum amount allowed on a sales order line.
+    /// </summary>
+    /// <param name = "_riskClass">Risk class of the customer.</param>
+    /// <returns>The maximum amount; zero when there is no limit.</returns>
+    public static AmountMST maxLineAmount(DemoRiskClass _riskClass)
+    {
+        switch (_riskClass)
+        {
+            case DemoRiskClass::High:
+                return 1000;
+            case DemoRiskClass::Medium:
+                return 10000;
+            default:
+                return 0;
+        }
+    }
+
+]]></Source>
+			</Method>
+			<Method>
+				<Name>isLineAllowed</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Checks a line amount against the limit of the risk class.
+    /// </summary>
+    /// <param name = "_riskClass">Risk class of the customer.</param>
+    /// <param name = "_amount">Line amount.</param>
+    /// <returns>true if the line is allowed.</returns>
+    public static boolean isLineAllowed(DemoRiskClass _riskClass, AmountMST _amount)
+    {
+        AmountMST maximum = DemoRiskService::maxLineAmount(_riskClass);
+
+        return maximum == 0 || _amount <= maximum;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

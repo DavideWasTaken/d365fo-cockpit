@@ -1,3 +1,0 @@
-﻿Zona=Zona di consegna
-Giorni=Giorni di consegna
-ZonaMancante=Il cliente %1 non ha una zona di consegna.

@@ -1,0 +1,5 @@
+﻿RiskClass=Classe di rischio
+Low=Basso
+Medium=Medio
+High=Alto
+CreditLimitRequired=Il cliente %1 è ad alto rischio: indicare il fido.

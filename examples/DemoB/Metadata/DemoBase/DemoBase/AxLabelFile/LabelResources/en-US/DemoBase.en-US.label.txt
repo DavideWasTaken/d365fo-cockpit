@@ -1,0 +1,3 @@
+﻿Zone=Delivery zone
+Days=Delivery days
+ZoneMissing=Customer %1 has no delivery zone.

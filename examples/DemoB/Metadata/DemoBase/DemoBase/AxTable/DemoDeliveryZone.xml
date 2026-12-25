@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxTable xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>DemoDeliveryZone</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Delivery zones and their delivery days.
+/// </summary>
+public class DemoDeliveryZone extends common
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>find</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Finds a delivery zone.
+    /// </summary>
+    /// <param name = "_zoneId">Zone code.</param>
+    /// <param name = "_forUpdate">true to select for update.</param>
+    /// <returns>The zone, or an empty record.</returns>
+    public static DemoDeliveryZone find(DemoDeliveryZoneId _zoneId, boolean _forUpdate = false)
+    {
+        DemoDeliveryZone zone;
+
+        zone.selectForUpdate(_forUpdate);
+        select firstonly zone where zone.ZoneId == _zoneId;
+
+        return zone;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+	<Label>@DemoBase:Zone</Label>
+	<TableGroup>Group</TableGroup>
+	<TitleField1>ZoneId</TitleField1>
+	<TitleField2>Description</TitleField2>
+	<CacheLookup>Found</CacheLookup>
+	<ClusteredIndex>ZoneIdx</ClusteredIndex>
+	<PrimaryIndex>ZoneIdx</PrimaryIndex>
+	<DeleteActions />
+	<FieldGroups>
+		<AxTableFieldGroup>
+			<Name>AutoReport</Name>
+			<Fields />
+		</AxTableFieldGroup>
+		<AxTableFieldGroup>
+			<Name>AutoLookup</Name>
+			<Fields />
+		</AxTableFieldGroup>
+		<AxTableFieldGroup>
+			<Name>AutoIdentification</Name>
+			<AutoPopulate>Yes</AutoPopulate>
+			<Fields />
+		</AxTableFieldGroup>
+		<AxTableFieldGroup>
+			<Name>AutoSummary</Name>
+			<Fields />
+		</AxTableFieldGroup>
+		<AxTableFieldGroup>
+			<Name>AutoBrowse</Name>
+			<Fields />
+		</AxTableFieldGroup>
+	</FieldGroups>
+	<Fields>
+		<AxTableField xmlns=""
+			i:type="AxTableFieldString">
+			<Name>ZoneId</Name>
+			<AssetClassification>Customer Content</AssetClassification>
+			<ExtendedDataType>DemoDeliveryZoneId</ExtendedDataType>
+			<Mandatory>Yes</Mandatory>
+		</AxTableField>
+		<AxTableField xmlns=""
+			i:type="AxTableFieldString">
+			<Name>Description</Name>
+			<AssetClassification>Customer Content</AssetClassification>
+			<ExtendedDataType>Description</ExtendedDataType>
+		</AxTableField>
+		<AxTableField xmlns=""
+			i:type="AxTableFieldInt">
+			<Name>DeliveryDays</Name>
+			<AssetClassification>Customer Content</AssetClassification>
+			<ExtendedDataType>DemoDeliveryDays</ExtendedDataType>
+		</AxTableField>
+	</Fields>
+	<FullTextIndexes />
+	<Indexes>
+		<AxTableIndex>
+			<Name>ZoneIdx</Name>
+			<AlternateKey>Yes</AlternateKey>
+			<Fields>
+				<AxTableIndexField>
+					<DataField>ZoneId</DataField>
+				</AxTableIndexField>
+			</Fields>
+		</AxTableIndex>
+	</Indexes>
+	<Mappings />
+	<Relations />
+	<StateMachines />
+</AxTable>

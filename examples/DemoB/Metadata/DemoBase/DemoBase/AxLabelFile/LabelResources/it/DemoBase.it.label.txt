@@ -1,0 +1,3 @@
+﻿Zone=Zona di consegna
+Days=Giorni di consegna
+ZoneMissing=Il cliente %1 non ha una zona di consegna.

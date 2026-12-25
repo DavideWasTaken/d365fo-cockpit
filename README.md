@@ -2,10 +2,10 @@
 
 **Work on several Dynamics 365 Finance & Operations clients from one Windows PC, with no development VM.**
 
-Each client gets its own X++ source, its own local build and its own [MCP](https://modelcontextprotocol.io) server, so an AI assistant such as Claude Code answers from *that* client's customizations plus the Microsoft standard, and never mixes two clients.
+The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build, its own [MCP](https://modelcontextprotocol.io) server and its own test environment, so an AI assistant such as Claude Code reads, changes and tests *that* client's customizations, and never mixes two clients.
 
 > [!NOTE]
-> Early stage. The scripts below work today. The local Dynamics runtime is on the [roadmap](docs/roadmap.md).
+> Early stage. Source, build and MCP work today. The local test environment is **in progress**: see the [roadmap](docs/roadmap.md).
 
 ## Why
 
@@ -16,23 +16,41 @@ Each client gets its own X++ source, its own local build and its own [MCP](https
 ## How it works
 
 ```mermaid
-flowchart LR
-    ms[("Microsoft files<br/>one copy per version")]
+flowchart TB
+    ms[("Shared Microsoft Dynamics, one copy per version<br/>compiler, standard source, programs that run Dynamics")]
     subgraph A["Client A"]
-        sa["X++ source"] --> ba["Local build"]
-        sa --> ma["MCP server :3001"]
+        direction TB
+        ca["Claude session A"] <--> ma["MCP server A"]
+        ma <--> sa["Custom X++ of A"]
+        sa --> ba["Local build"]
+        ba -.-> ta["Test environment A<br/>shared Dynamics + custom code of A"]
+        da[("Database A")] -.- ta
+        ta -. "test results" .-> ca
     end
     subgraph B["Client B"]
-        sb["X++ source"] --> bb["Local build"]
-        sb --> mb["MCP server :3002"]
+        direction TB
+        cb["Claude session B"] <--> mb["MCP server B"]
+        mb <--> sb["Custom X++ of B"]
+        sb --> bb["Local build"]
+        bb -.-> tb["Test environment B<br/>shared Dynamics + custom code of B"]
+        db[("Database B")] -.- tb
+        tb -. "test results" .-> cb
     end
     ms --> A
     ms --> B
-    ma --> ca["Claude session A"]
-    mb --> cb["Claude session B"]
 ```
 
-Microsoft files are stored once per version and shared. Everything that belongs to a client stays in that client's folder. MCP servers listen on `127.0.0.1` only.
+Dotted lines are in progress.
+
+| | Shared by clients on the same version | Separate for each client |
+|---|---|---|
+| Code | Microsoft standard source, compiler | Custom and third-party X++ |
+| AI assistant | Index of the standard | MCP server, index of the customizations |
+| Test environment *(in progress)* | The programs that run Dynamics | Compiled custom code, database, test results |
+
+The test environment is not a second copy of Dynamics. It is a folder of links to the shared Microsoft programs, plus the packages built from one client's code, running against that client's own database. That is how two clients can test different customizations at the same time on the same Microsoft files. A client on another version uses that version's copy.
+
+Everything that belongs to a client stays in that client's folder. MCP servers listen on `127.0.0.1` only.
 
 ## What works today
 

@@ -107,7 +107,7 @@ Everything that belongs to a client stays in that client's folder.
 
 ## What works today
 
-Measured on 10.0.45 with [fictitious clients](examples), two of which own a package with the same name and different code. Setup, get latest, build, database and index also ran on a real client.
+Measured on 10.0.45 with [fictitious clients](examples), two of which own a package with the same name and different code. Setup, get latest, build, database, index and the browser also ran on a real client.
 
 | Feature | Result |
 |---|---|

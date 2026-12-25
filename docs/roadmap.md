@@ -15,7 +15,7 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 | Local X++ build | Custom and third-party packages, with compiler errors and best practices | Real client |
 | X++ index | Microsoft standard shared per version, plus every model of the client | Real client |
 | Local database and SysTest | One database per client, on the shared Dynamics programs. No IIS, Docker or sign-in | Real client for the database, fictitious clients for the tests |
-| Dynamics in the browser | The client's forms in Chrome, with IIS Express | Fictitious client |
+| Dynamics in the browser | The client's forms in Chrome, with IIS Express | Real client |
 | Work items and check-in | Only the chosen files, associate or resolve, and always after a person's yes | Fictitious clients |
 | Branch merges | Changesets or a work item from one branch to another, built and tested before the check-in | Fictitious clients |
 

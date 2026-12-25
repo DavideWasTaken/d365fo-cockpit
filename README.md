@@ -5,7 +5,7 @@
 The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build and its own test environment. One plugin for [Claude Code](https://claude.com/claude-code) connects them: name a client and say what you need, from any folder, and Claude changes, builds and tests *that* client's code, and never mixes two clients.
 
 > [!NOTE]
-> Early stage. Build, MCP, local database, X++ tests and Dynamics in the browser work with fictitious clients on 10.0.45. Azure DevOps was tried on a local Azure DevOps Server with TFVC, not yet on the cloud service: see the [roadmap](docs/roadmap.md).
+> Early stage. Build, MCP, local database, X++ tests, Dynamics in the browser and Azure DevOps (TFVC) work with fictitious clients on 10.0.45. What is missing is in the [roadmap](docs/roadmap.md).
 
 ## What you get
 
@@ -123,7 +123,7 @@ Tried on 10.0.45 with two [fictitious clients](examples) that own a package with
 | New client from a conversation | A fictitious client from nothing to ready in 9 minutes: packages, build, database, tests, index |
 | A field, from sentence to browser | "Add a Risk notes field, required for high-risk customers", said from an unrelated folder. Claude Code added field, rule and two tests, and all 6 passed. In Chrome the save was blocked without notes and worked with them. The browser steps were driven from a second conversation |
 | Broken rule | A limit was changed on purpose: the right test failed, with file and line, and passed again after the fix |
-| Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. The check-in can associate the work item or resolve it. **Tried on a local Azure DevOps Server, not yet on the cloud service** |
+| Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. The check-in can associate the work item or resolve it. |
 
 Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests and the browser, add 12 GB of Dynamics programs per version and about 2 GB of database per client.
 

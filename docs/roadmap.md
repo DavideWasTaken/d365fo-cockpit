@@ -1,6 +1,6 @@
 # Roadmap
 
-The goal is one local web app that covers the daily work of a Dynamics 365 F&O developer across several clients: get the source, change it with an AI assistant, build it, test it, move it between branches and keep every environment up to date.
+The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O developer across several clients: get the source, change it with an AI assistant, build it, test it, move it between branches and keep every environment up to date.
 
 ## Phases
 
@@ -12,8 +12,7 @@ The goal is one local web app that covers the daily work of a Dynamics 365 F&O d
 | 3. Local runtime | A Dynamics environment with a fictitious client, opened in Chrome | Next |
 | 4. Branch merges | Move changes between the branches of a client | In progress: design |
 | 5. Environment updates | Check custom code against a new Microsoft version and track every environment | In progress: design |
-| 6. App | All of the above from the browser, without scripts | Planned |
-| 7. First real client | An authorized client | Only after written permission |
+| 6. First real client | An authorized client | Only after written permission |
 
 ## In progress: branch merges
 
@@ -61,8 +60,8 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 
 | Topic | Choice | Why |
 |---|---|---|
-| App | Local Windows service opened in Chrome | It has to start `TF.exe`, the X++ compiler and Docker, which live on Windows |
-| Electron | Not now | It would only add the window, and can wrap the same app later |
+| Interface | Scripts, run by hand or by Claude Code. No app | An app would only add buttons over the same scripts |
+| Microsoft files | One copy per exact version, shared and never edited | Clients on the same version need the same files. Clients on different versions must not share them |
 | AI assistant | Connected through MCP, not embedded | Claude Code and Claude Desktop already provide the chat |
 | Docker | Only to run Dynamics | One container and one database per client |
 | MCP server | Upstream npm package, pinned version | Updates keep coming, with no fork to maintain |
@@ -71,6 +70,6 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 
 ## Open question: the local runtime
 
-The Docker project expects the Microsoft files of a Unified Developer Experience (UDE) environment. The plan is to rebuild that folder from the LCS application package instead. This is not proven yet, so it comes before the app.
+The Docker project expects the Microsoft files of a Unified Developer Experience (UDE) environment. The plan is to rebuild that folder from the LCS application package instead. This is not proven yet.
 
 It also needs SQL Server Developer, an empty database from LCS, Azure CLI, Docker with Windows containers and a Microsoft Entra app registration for sign-in. Expect about 60 GB of free SSD space.

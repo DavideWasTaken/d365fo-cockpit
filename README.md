@@ -5,7 +5,7 @@
 Each client gets its own X++ source, its own local build and its own [MCP](https://modelcontextprotocol.io) server, so an AI assistant such as Claude Code answers from *that* client's customizations plus the Microsoft standard, and never mixes two clients.
 
 > [!NOTE]
-> Early stage. The scripts below work today. The web app and the local Dynamics runtime are on the [roadmap](docs/roadmap.md).
+> Early stage. The scripts below work today. The local Dynamics runtime is on the [roadmap](docs/roadmap.md).
 
 ## Why
 

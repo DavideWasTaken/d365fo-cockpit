@@ -1,0 +1,13 @@
+# Mai nella repo: codice dei clienti, file Microsoft, credenziali, indici
+node_modules/
+dist/
+clienti/
+versioni/
+*.nupkg
+*.zip
+*.bak
+*.db
+*.db-*
+.env*
+secrets.json
+XppMetadata/

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>DemoExtSalesLine_Extension</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+[ExtensionOf(tableStr(SalesLine))]
+final class DemoExtSalesLine_Extension
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>validateWrite</Name>
+				<Source><![CDATA[
+    public boolean validateWrite(boolean _skipCreditLimitCheck)
+    {
+        boolean ret = next validateWrite(_skipCreditLimitCheck);
+
+        if (ret)
+        {
+            DemoClasseRischio classe = CustTable::find(this.CustAccount).DemoClasseRischio;
+
+            if (!DemoRischioServizio::rigaAmmessa(classe, this.LineAmount))
+            {
+                ret = checkFailed(strFmt("@DemoExt:RigaBloccata", this.LineAmount, DemoRischioServizio::importoMassimoRiga(classe)));
+            }
+        }
+
+        return ret;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

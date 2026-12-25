@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxFormExtension xmlns:i="http://www.w3.org/2001/XMLSchema-instance" xmlns="Microsoft.Dynamics.AX.Metadata.V6">
+	<Name>CustTable.DemoBase</Name>
+	<ControlModifications />
+	<Controls>
+		<AxFormExtensionControl xmlns="">
+			<Name>DemoClasseRischioExt</Name>
+			<FormControl xmlns=""
+				i:type="AxFormComboBoxControl">
+				<Name>DemoClasseRischio</Name>
+				<Type>ComboBox</Type>
+				<FormControlExtension
+					i:nil="true" />
+				<DataField>DemoClasseRischio</DataField>
+				<DataSource>CustTable</DataSource>
+			</FormControl>
+			<Parent>Credit</Parent>
+		</AxFormExtensionControl>
+	</Controls>
+	<DataSources />
+	<Parts />
+	<PropertyModifications />
+</AxFormExtension>

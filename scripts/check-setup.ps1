@@ -20,6 +20,11 @@ Show-Check 'Node.js and MCP server' ((Test-Path "$root\tools\node24\node.exe") -
 Show-Check 'SQL Server and ODBC driver, for tests' ((Get-Service MSSQLSERVER -ErrorAction SilentlyContinue) -and (Get-OdbcDriver -Name 'ODBC Driver 17 for SQL Server' -Platform '64-bit' -ErrorAction SilentlyContinue)) 'install-sql.ps1 -AcceptLicenses'
 Show-Check 'Dynamics test runner setting' ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Dynamics\AX\Development' -ErrorAction SilentlyContinue).CompatibilityMode -eq '1') 'install-sql.ps1 -AcceptLicenses'
 
+Write-Host 'To open Dynamics in the browser'
+Show-Check 'IIS Express' (Test-Path "$env:ProgramFiles\IIS Express\iisexpress.exe") 'install IIS Express 10'
+Show-Check 'sign-in settings' (Test-Path "$root\sign-in.json") 'see "Dynamics in the browser" in the README'
+Show-Check 'performance counters' ([Diagnostics.PerformanceCounterCategory]::Exists('Microsoft Dynamics AX Forms Server')) 'start-dynamics.ps1 registers them'
+
 $versions = @(Get-ChildItem "$root\versions" -Directory -ErrorAction SilentlyContinue)
 if (-not $versions) { Show-Check 'a Dynamics version' $false 'add-version.ps1 -Version <version> -From <folder with the LCS files>' }
 foreach ($v in $versions) {
@@ -28,6 +33,7 @@ foreach ($v in $versions) {
     Show-Check 'compiler and references' ((Test-Path "$($v.FullName)\Microsoft.Dynamics.AX.Platform.CompilerPackage\xppc.exe") -and (Test-Path "$($v.FullName)\Microsoft.Dynamics.AX.ApplicationSuite.DevALM.BuildXpp\ref")) $fix
     Show-Check 'standard source' (Test-Path "$($v.FullName)\PackagesLocalDirectory\ApplicationSuite") $fix
     Show-Check 'programs that run Dynamics, for tests' (Test-Path "$($v.FullName)\runtime\bin\SyncEngine.exe") $fix
+    Show-Check 'web site, for the browser' (Test-Path "$($v.FullName)\webroot-complete") $fix
     Show-Check 'empty database, for tests' (Test-Path "$($v.FullName)\empty-database\*.bak") $fix
     Show-Check 'MCP bridge' (Test-Path "$root\tools\bridge-$($v.Name)\D365MetadataBridge.exe") "build-bridge.ps1 -Version $($v.Name)"
 }

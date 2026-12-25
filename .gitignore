@@ -13,3 +13,4 @@ token.dat
 .env*
 secrets.json
 XppMetadata/
+sign-in.json

@@ -5,14 +5,14 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9.]+$')][string]$Version,
     [Parameter(Mandatory)][string]$From,
-    [switch]$NoRuntime   # skip the programs that run Dynamics: no local database, no tests, 11 GB less
+    [switch]$NoRuntime   # skip the programs that run Dynamics: no local database, no tests, no web site, 12 GB less
 )
 $ErrorActionPreference = 'Stop'
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 $dir = "$root\versions\$Version"
 $ids = @('Platform.CompilerPackage') + @('Platform', 'Application1', 'Application2', 'ApplicationSuite' | ForEach-Object { "$_.DevALM.BuildXpp" }) | ForEach-Object { "Microsoft.Dynamics.AX.$_" }
 $todo = @($ids | Where-Object { -not (Test-Path "$dir\$_\$_.nuspec") })
-$needsZip = -not (Test-Path "$dir\standard-complete") -or (-not $NoRuntime -and -not (Test-Path "$dir\runtime-complete"))
+$needsZip = -not (Test-Path "$dir\standard-complete") -or (-not $NoRuntime -and -not ((Test-Path "$dir\runtime-complete") -and (Test-Path "$dir\webroot-complete")))
 
 # Everything is looked up before anything is written.
 $files = @{}
@@ -53,6 +53,11 @@ if (-not $NoRuntime -and -not (Test-Path "$dir\runtime-complete")) {
     Write-Host 'Extracting the programs that run Dynamics'
     Invoke-Extract 'extract_runtime.py' "$dir\runtime"
     New-Item -ItemType File "$dir\runtime-complete" | Out-Null
+}
+if (-not $NoRuntime -and -not (Test-Path "$dir\webroot-complete")) {
+    Write-Host 'Extracting the web site'
+    Invoke-Extract 'extract_website.py' "$dir\webroot"
+    New-Item -ItemType File "$dir\webroot-complete" | Out-Null
 }
 if ($needsDatabase) {
     Write-Host 'Extracting the empty database'

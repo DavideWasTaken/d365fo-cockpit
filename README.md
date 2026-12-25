@@ -5,7 +5,7 @@
 The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build, its own [MCP](https://modelcontextprotocol.io) server and its own test environment, so an AI assistant such as Claude Code reads, changes and tests *that* client's customizations, and never mixes two clients.
 
 > [!NOTE]
-> Early stage. Build, MCP, local database and X++ tests work with fictitious clients on 10.0.45. Azure DevOps was tried on a simulated server only, and forms are not opened in a browser yet: see the [roadmap](docs/roadmap.md).
+> Early stage. Build, MCP, local database, X++ tests and Dynamics in the browser work with fictitious clients on 10.0.45. Azure DevOps was tried on a simulated server only: see the [roadmap](docs/roadmap.md).
 
 ## Why
 
@@ -40,7 +40,7 @@ flowchart LR
 |---|---|---|
 | Code | Microsoft standard source, compiler | Custom and third-party X++ |
 | AI assistant | Index of the standard | MCP server, index of the customizations |
-| Test environment | The programs that run Dynamics | Compiled custom code, database, test results |
+| Test environment | The programs that run Dynamics, its web site | Compiled custom code, database, test results, web address |
 
 The test environment is not a second copy of Dynamics. It is a folder of links to the shared Microsoft programs, plus the packages built from one client's code, running against that client's own database. That is how two clients can test different customizations at the same time on the same Microsoft files. A client on another version uses that version's copy.
 
@@ -60,10 +60,11 @@ Tried on 10.0.45 with two [fictitious clients](examples) that own a package with
 | Indexing | Standard once per version, about 11 minutes. Then under a minute per client |
 | Local database | A copy of Microsoft's empty database, synchronized with the client's code in about 7 minutes, once per client. Two clients can be prepared at the same time |
 | X++ tests | SysTest classes run in about 25 seconds, including one that saves and reads a custom field. No browser, no sign-in |
+| Dynamics in the browser | One fictitious client opened in Chrome, with its custom field on the customer form. Its custom rule stopped the save. Starts in about 20 seconds and uses about 1.8 GB of memory. Tests and builds run while it is open |
 | Broken rule | A limit was changed on purpose: the right test failed, with file and line, and passed again after the fix |
 | Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. **Tried on a simulated server only** |
 
-Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests, add 11 GB of Dynamics programs per version and about 2 GB of database per client.
+Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests and the browser, add 12 GB of Dynamics programs per version and about 2 GB of database per client.
 
 ## Requirements
 
@@ -73,7 +74,7 @@ Measured disk use: about 6 GB of reference packages, 2 GB of standard source bef
 - Python 3.8 or later, and .NET SDK 8 or later
 - Access to LCS, to download the Microsoft files with your own account
 
-Node.js, the MCP server, SQL Server Developer and the ODBC driver are installed by the scripts. Docker, IIS and a Microsoft Entra app are not needed.
+Node.js, the MCP server, SQL Server Developer and the ODBC driver are installed by the scripts. Docker and the full IIS are not needed. IIS Express 10 and a Microsoft Entra app are needed only to open Dynamics in the browser.
 
 ## Setup
 
@@ -132,6 +133,31 @@ For two clients, ask twice: each one has its own window. You can also open a cli
 
 Claude Code asks once per client to trust the folder and its MCP server.
 
+## Dynamics in the browser
+
+Optional: builds and tests do not need it. Microsoft's own web site runs in IIS Express, with the client's build and the client's database, and refuses connections from any other computer.
+
+**Once per PC**, register an application in Microsoft Entra, in *your own* company and never in a client's:
+
+1. In the [Entra admin center](https://entra.microsoft.com), App registrations, New registration: any name, accounts of this organization only.
+2. Add a redirect address of type *Web* for each client: `https://localhost:<port>/`. The port is the client's MCP port plus 41300, so 3002 becomes 44302. `start-dynamics.ps1` prints the address.
+3. Write the identifiers and your user in `C:\D365\sign-in.json`. There is no secret to create.
+
+```json
+{ "tenant": "<directory id>", "application": "<application id>", "user": "you@company.com" }
+```
+
+Then, for any client:
+
+```powershell
+.\scripts\start-dynamics.ps1 -Client DemoA
+.\scripts\start-dynamics.ps1 -Client DemoA -Stop
+```
+
+The first time, Windows asks for administrator rights twice: for a local certificate and for the performance counters Dynamics expects. Your user becomes the administrator of the client's local database. Run the command again after a build, because the site loads the code when it starts.
+
+The database starts empty, so a form may ask for basic data, such as a currency, before it saves.
+
 ## The agent loop
 
 `prepare-client.ps1` writes four things in each client's folder, so a request in plain words becomes a checked change:
@@ -169,7 +195,8 @@ C:\D365\                      change it with the D365_ROOT variable
     build\  out\              build output
     mcp\                      MCP configuration and index
     PackagesLocalDirectory\   junctions to the standard and custom packages
-    run\                      test environment: links to the runtime and the build, logs
+    run\                      test environment: links to the runtime, the web site and the build, logs
+  sign-in.json                Entra identifiers for the browser, no secrets
   tools\                      Node.js, MCP server, bridge
 ```
 

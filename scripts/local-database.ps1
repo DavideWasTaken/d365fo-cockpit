@@ -4,7 +4,8 @@
 # The Dynamics programs need a password in clear text, so a new random one replaces it at every run.
 # -New starts again from Microsoft's empty database of the client's version. It holds what an empty Dynamics needs to
 # run (license, configuration, "dat" company, roles), which a synchronization alone does not write.
-function Open-ClientDatabase([string]$Client, [string]$Version, [switch]$New) {
+# -Site uses a second login, so that running the tests does not disconnect the client's web site.
+function Open-ClientDatabase([string]$Client, [string]$Version, [switch]$New, [switch]$Site) {
     $service = Get-Service MSSQLSERVER -ErrorAction SilentlyContinue
     if (-not $service) { throw 'SQL Server is not installed. Run install-sql.ps1.' }
     if ($service.Status -ne 'Running') {
@@ -13,6 +14,7 @@ function Open-ClientDatabase([string]$Client, [string]$Version, [switch]$New) {
         $service.WaitForStatus('Running', '00:01:00')
     }
     $name = "D365_$($Client -replace '\W', '_')"
+    $login = if ($Site) { "${name}_site" } else { $name }
     $bytes = New-Object byte[] 24
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     $password = 'Aa1' + ([Convert]::ToBase64String($bytes) -replace '[+/=]', 'x')
@@ -31,15 +33,15 @@ function Open-ClientDatabase([string]$Client, [string]$Version, [switch]$New) {
             foreach ($o in 'RECOVERY SIMPLE', 'READ_COMMITTED_SNAPSHOT ON', 'ALLOW_SNAPSHOT_ISOLATION ON') { & $run "ALTER DATABASE [$name] SET $o" | Out-Null }
         }
         # us_english: Dynamics writes dates in the American format.
-        if ((& $run "SELECT SUSER_ID('$name')") -is [DBNull]) {
-            & $run "CREATE LOGIN [$name] WITH PASSWORD = '$password', CHECK_POLICY = OFF, DEFAULT_LANGUAGE = us_english, DEFAULT_DATABASE = [$name]" | Out-Null
-            & $run "GRANT VIEW SERVER STATE, ALTER ANY EVENT SESSION TO [$name]" | Out-Null
-        } else { & $run "ALTER LOGIN [$name] WITH PASSWORD = '$password'" | Out-Null }
-        & $run "USE [$name]; IF USER_ID('$name') IS NULL BEGIN CREATE USER [$name] FOR LOGIN [$name]; ALTER ROLE db_owner ADD MEMBER [$name] END" | Out-Null
+        if ((& $run "SELECT SUSER_ID('$login')") -is [DBNull]) {
+            & $run "CREATE LOGIN [$login] WITH PASSWORD = '$password', CHECK_POLICY = OFF, DEFAULT_LANGUAGE = us_english, DEFAULT_DATABASE = [$name]" | Out-Null
+            & $run "GRANT VIEW SERVER STATE, ALTER ANY EVENT SESSION TO [$login]" | Out-Null
+        } else { & $run "ALTER LOGIN [$login] WITH PASSWORD = '$password'" | Out-Null }
+        & $run "USE [$name]; IF USER_ID('$login') IS NULL BEGIN CREATE USER [$login] FOR LOGIN [$login]; ALTER ROLE db_owner ADD MEMBER [$login] END" | Out-Null
         # Dynamics keeps temporary tables in tempdb, which SQL Server empties, users included, at every restart.
-        & $run "USE tempdb; IF USER_ID('$name') IS NULL BEGIN CREATE USER [$name] FOR LOGIN [$name]; ALTER ROLE db_datareader ADD MEMBER [$name]; ALTER ROLE db_datawriter ADD MEMBER [$name]; ALTER ROLE db_ddladmin ADD MEMBER [$name] END" | Out-Null
+        & $run "USE tempdb; IF USER_ID('$login') IS NULL BEGIN CREATE USER [$login] FOR LOGIN [$login]; ALTER ROLE db_datareader ADD MEMBER [$login]; ALTER ROLE db_datawriter ADD MEMBER [$login]; ALTER ROLE db_ddladmin ADD MEMBER [$login] END" | Out-Null
     } finally { $sql.Dispose() }
-    [pscustomobject]@{ Name = $name; Login = $name; Password = $password }
+    [pscustomobject]@{ Name = $name; Login = $login; Password = $password }
 }
 
 # Writes the AOS settings a program needs into its own .config file: Microsoft's list, then the values of this client.

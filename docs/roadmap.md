@@ -10,7 +10,7 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 | 1. MCP | One MCP server per client, each limited to its own customizations plus the standard | Done |
 | 2. Get latest | One Azure DevOps organization, account and workspace per client | In progress: tried on a simulated server, still to try on real test projects |
 | 3. Local tests | Database and SysTest for each client, on the shared Dynamics programs, with no web site or sign-in | Done with a fictitious client |
-| 3b. Dynamics in the browser | Open a client's forms in Chrome | Later, if the tests are not enough |
+| 3b. Dynamics in the browser | Open a client's forms in Chrome, with IIS Express and no Docker | Done with one fictitious client |
 | 4. Branch merges | Move changes between the branches of a client | In progress: design |
 | 5. Environment updates | Check custom code against a new Microsoft version and track every environment | In progress: design |
 | 6. First real client | An authorized client | Only after written permission |
@@ -23,7 +23,7 @@ Microsoft's own `SyncEngine` and `SysTestConsole` programs run the Dynamics kern
 2. The database is updated: only the changed tables, views and entities, when that is enough.
 3. The SysTest classes of the client's own packages run against that database. A failure sends the change back to the code.
 
-What this does not cover: forms in the browser, batch jobs, reports and integrations.
+What this does not cover: batch jobs, reports and integrations. Forms can be checked by hand in the browser.
 
 ## In progress: branch merges
 
@@ -66,6 +66,9 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 - Read-only packages are refused by the MCP server and by Claude Code's edit tools. A shell command could still change them, so review the pending changes before a check-in.
 - Never tried on a real Azure DevOps server: get latest, the work item list and the check-in.
 - `open-client.ps1` was not tried from a full conversation yet. Opening Claude Code in the client's folder works.
+- Two clients open in the browser at the same time were not tried. Both use `localhost`, so their sign-in cookies may collide in one browser profile.
+- In the browser, saving a customer shows a standard message about the `DunsNumberRecId` field. The cause was not investigated, and it did not stop the custom rule from running.
+- File storage is not simulated, so uploads, exports and Office documents may fail in the browser.
 - Two Dynamics versions side by side were not tried.
 - The MCP reference check accepted an invented field name in one test. The build remains the real proof.
 
@@ -76,12 +79,10 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 | Interface | Scripts, run by hand or by Claude Code. No app | An app would only add buttons over the same scripts |
 | Microsoft files | One copy per exact version, shared and never edited | Clients on the same version need the same files. Clients on different versions must not share them |
 | AI assistant | Connected through MCP, not embedded | Claude Code and Claude Desktop already provide the chat |
-| Test environment | Dynamics programs run directly on Windows, one database per client | Docker, IIS and sign-in would be needed only to open Dynamics in a browser |
+| Test environment | Dynamics programs run directly on Windows, one database per client | A container would need the same settings, certificate and sign-in, plus Windows containers |
+| Web site | IIS Express, one address per client, own database login | No server to install, and running the tests does not disconnect it |
+| Sign-in | One Entra application in the developer's own company | Dynamics accepts only Entra sign-in. Nothing is created in a client's directory |
 | Test database | A copy of Microsoft's empty database for that version | A database created from nothing has no license, so most of Dynamics stays switched off and tests cannot start |
 | MCP server | Upstream npm package, pinned version | Updates keep coming, with no fork to maintain |
 | Credentials | Encrypted by Windows, one per client | Never shared between clients |
 | Check-in | Always confirmed by a person | After reviewing files and comment |
-
-## Open question: Dynamics in the browser
-
-Opening a client's forms in Chrome would need a web server, probably in Docker with Windows containers, and a Microsoft Entra app registration for sign-in. It is worth the effort only if SysTest classes turn out not to be enough.

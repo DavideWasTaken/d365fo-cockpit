@@ -133,7 +133,7 @@ The plugin has three parts, so a request in plain words becomes a checked change
 
 | Piece | Role |
 |---|---|
-| MCP server [`cockpit`](mcp/server.mjs) | Sets up the PC and the clients, builds, tests, opens Dynamics, talks to Azure DevOps. Once a client is open, it adds the X++ tools of [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) for that client only |
+| MCP server [`dynamics-365`](mcp/server.mjs) | Sets up the PC and the clients, builds, tests, opens Dynamics, talks to Azure DevOps. Once a client is open, it adds the X++ tools of [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) for that client only |
 | Skills [`xpp-change`](skills/xpp-change/SKILL.md) and [`d365-setup`](skills/d365-setup/SKILL.md) | The method, loaded when it is needed |
 | [Hooks](hooks/guard.mjs) | Send Claude back, once, if it tries to finish with a change that was not built and tested. Refuse edits to Microsoft files, read-only packages and other clients. Ask a person before a check-in. When you let Claude Code accept edits, that covers the source of the open client too |
 

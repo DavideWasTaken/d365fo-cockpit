@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|mcp__.*cockpit__check_in",
+        "matcher": "Edit|Write|mcp__.*dynamics-365__check_in",
         "hooks": [
           {
             "type": "command",
@@ -15,7 +15,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|mcp__.*cockpit__open_client",
+        "matcher": "Edit|Write|mcp__.*dynamics-365__open_client",
         "hooks": [
           {
             "type": "command",

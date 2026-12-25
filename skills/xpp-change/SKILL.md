@@ -5,7 +5,7 @@ description: Make, fix or extend X++ code or metadata of a Dynamics 365 F&O clie
 
 # X++ change loop
 
-The tools come from the `cockpit` MCP server. Work through the steps in order. A change is finished only when step 7 is done. Step 8 needs the user's answer.
+The tools come from the `dynamics-365` MCP server. Work through the steps in order. A change is finished only when step 7 is done. Step 8 needs the user's answer.
 
 ## 1. Open the client and understand
 

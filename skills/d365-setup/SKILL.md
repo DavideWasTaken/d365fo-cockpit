@@ -1,6 +1,6 @@
 ---
 name: d365-setup
-description: Set up this Windows PC for Dynamics 365 F&O development without a VM, add a Dynamics version, or add, link and update a client, including its Azure DevOps sign-in. Use it when the user wants to install D365FO Cockpit, prepare the environment, add a client, get the latest source, or when a cockpit tool says something is missing.
+description: Set up this Windows PC for Dynamics 365 F&O development without a VM, add a Dynamics version, or add, link and update a client, including its Azure DevOps sign-in. Use it when the user wants to install D365FO Cockpit, prepare the environment, add a client, get the latest source, or when a dynamics-365 tool says something is missing.
 ---
 
 # Set up the PC and its clients
@@ -9,7 +9,7 @@ Do only what is missing. Before each installation say what it is, its source and
 
 ## 1. The PC
 
-If the `cockpit` MCP tools are not available, Node.js is not installed yet. Run `${CLAUDE_PLUGIN_ROOT}/scripts/install-tools.ps1` with `powershell -NoProfile -ExecutionPolicy Bypass -File`: it installs Node.js (MIT) and [d365fo-mcp](https://github.com/dynamics365ninja/d365fo-mcp-server) (MIT) in `C:\D365\tools`, and nothing in Windows. Then ask the user to restart Claude Code, or to reconnect the server with `/mcp`.
+If the `dynamics-365` MCP tools are not available, Node.js is not installed yet. Run `${CLAUDE_PLUGIN_ROOT}/scripts/install-tools.ps1` with `powershell -NoProfile -ExecutionPolicy Bypass -File`: it installs Node.js (MIT) and [d365fo-mcp](https://github.com/dynamics365ninja/d365fo-mcp-server) (MIT) in `C:\D365\tools`, and nothing in Windows. Then ask the user to restart Claude Code, or to reconnect the server with `/mcp`.
 
 Then call `status`, fix one missing item, and call it again.
 

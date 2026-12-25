@@ -14,7 +14,7 @@
     "mcp"
   ],
   "mcpServers": {
-    "cockpit": {
+    "dynamics-365": {
       "command": "${D365_ROOT:-C:/D365}/tools/node24/node.exe",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/mcp/server.mjs"

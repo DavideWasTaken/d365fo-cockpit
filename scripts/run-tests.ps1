@@ -1,7 +1,8 @@
 # Runs SysTest classes against a client's local database, without a browser or a sign-in.
-#   .\run-tests.ps1 -Client Contoso                        every class extending SysTestCase in the client's packages
+#   .\run-tests.ps1 -Client Contoso                        the test classes of the change in progress
 #   .\run-tests.ps1 -Client Contoso -Tests MyRuleTest
-# Classes in "skipTests" of client.json are left out: tests that need the client's own data or call its external systems.
+# The tests that were already in a client's Azure DevOps are never run: they expect its data, and may call its external systems.
+# A client without Azure DevOps runs every class extending SysTestCase.
 param([Parameter(Mandatory)][string]$Client, [string[]]$Tests)
 $testStart = Get-Date
 $ErrorActionPreference = 'Stop'
@@ -19,9 +20,16 @@ if ($Tests) { $Tests = @($Tests -split ',') } else {
     $Tests = @(foreach ($p in $cfg.packages | Where-Object { $cfg.readOnly -notcontains $_ }) {
         Get-ChildItem "$clientDir\src\Metadata\$p\*\AxClass\*.xml" | Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'extends\s+SysTestCase' -Quiet } | ForEach-Object BaseName
     })
-    $skipped = @($Tests | Where-Object { $cfg.skipTests -contains $_ })
-    if ($skipped) { Write-Host "$Client : skipped by client.json: $($skipped -join ', ')"; $Tests = @($Tests | Where-Object { $skipped -notcontains $_ }) }
-    if (-not $Tests) { Write-Host "$Client : no test classes to run"; Remove-Item $pending -ErrorAction SilentlyContinue; exit 0 }
+    if ($Tests -and $cfg.tfvc.branch) {
+        . "$PSScriptRoot\azure-devops.ps1"
+        Connect-Tfvc
+        Push-Location "$clientDir\src"
+        try { Invoke-Tf (@('status') + @($maps.Values) + @('/recursive', '/format:detailed')) -Allowed 0, 1 } finally { Pop-Location }
+        $changed = @($tfOutput | Where-Object { $_ -match '^\$/.+/AxClass/([^/;]+)\.xml' } | ForEach-Object { $Matches[1] })   # new files too
+        $Tests = @($Tests | Where-Object { $changed -contains $_ })
+    }
+    $summary = "$clientDir\build\tests.txt"   # for the check-in
+    if (-not $Tests) { Write-Host "$Client : this change has no tests"; [IO.File]::WriteAllText($summary, 'none in this change'); Remove-Item $pending -ErrorAction SilentlyContinue; exit 0 }
 }
 
 if (-not (Test-Path "$run\database-ready")) { throw "Run sync-database.ps1 -Client $Client first." }
@@ -46,5 +54,6 @@ foreach ($c in $failed) {
 }
 Write-Host "$Client : $($cases.Count - $failed.Count) of $($cases.Count) tests passed, $([int]((Get-Date) - $start).TotalSeconds) s"
 if ($failed -or -not $cases) { exit 1 }
+if ($complete) { [IO.File]::WriteAllText($summary, "passed, $($cases.Count) of $($cases.Count)") }
 $flag = Get-Item $pending -ErrorAction SilentlyContinue
 if ($complete -and $flag -and $flag.LastWriteTime -lt $testStart) { Remove-Item $flag }

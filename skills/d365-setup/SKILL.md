@@ -41,10 +41,9 @@ Ask in one message for what is missing: the name, the exact Dynamics version, th
 3. If the user does not know the branch, find it with `browse_azure_devops`: it is the folder that contains `Metadata`. If there are several, ask which one is for development, and whether the user also does the merges into the next one, such as UAT. Development alone is the normal case.
 4. `get_latest` with the branch and `preview`. Tell the user that it creates a private workspace named `cockpit-<client>` on the server, which the administrators can see. Then `get_latest` without preview.
 5. `set_packages` without packages lists what is there, in order. Propose which ones are third-party from publisher and layer, and let the user confirm. Then call it again with the choice.
-6. Read the test classes of the writable packages (`extends SysTestCase`). The local database is empty: a test that needs the client's company or records, or that calls an external system such as storage, mail or a web service, must not run here. List these classes in `skipTests` of the client's `client.json` and tell the user which ones and why.
-7. `prepare_client`, 10 to 20 minutes the first time.
-8. Only if the user does the merges: `add_branch` for the other branch, then `get_latest` and `prepare_client` on the new name. It can also be added later. It takes its own folder and local database.
-9. `open_client`, when the user wants to start.
+6. `prepare_client`, 10 to 20 minutes the first time.
+7. Only if the user does the merges: `add_branch` for the other branch, then `get_latest` and `prepare_client` on the new name. It can also be added later. It takes its own folder and local database.
+8. `open_client`, when the user wants to start.
 
 ## 4. Update a client
 

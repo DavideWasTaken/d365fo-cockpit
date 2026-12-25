@@ -16,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 Connect-Tfvc
 if (Test-Path "$clientDir\build\needs-build") { throw "$Client has changes without a green build. Run build.ps1 -Client $Client -Changed first." }
 $tests = if (-not (Test-Path "$clientDir\run\database-ready")) { 'NOT RUN: this client has no local database' }
-    elseif (Test-Path "$clientDir\build\needs-test") { 'NOT PASSED since the last change' } else { "passed$(if ($cfg.skipTests) { ", without $($cfg.skipTests -join ', ')" })" }
+    elseif (Test-Path "$clientDir\build\needs-test") { 'NOT PASSED since the last change' } else { Get-Content "$clientDir\build\tests.txt" -ErrorAction SilentlyContinue }
 $item = Invoke-Api "wit/workitems/$($WorkItem)?api-version=7.1"
 $state = $item.fields.'System.State'
 $newState = if ($Action -eq 'Resolve') { (Invoke-Api "wit/workitemtransitions?ids=$WorkItem&action=checkin&api-version=7.1" -Organization).value[0].stateOnTransition }

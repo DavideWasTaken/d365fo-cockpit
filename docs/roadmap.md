@@ -33,7 +33,7 @@ Microsoft's own `SyncEngine` and `SysTestConsole` programs run the Dynamics kern
 
 1. The build output of the client is linked into the client's `run\packages` folder, next to the shared programs.
 2. The database is updated: only the changed tables, views and entities, when that is enough.
-3. The SysTest classes of the client's own packages run against that database. A failure sends the change back to the code.
+3. The SysTest classes that the change adds or edits run against that database. The ones already in the client's Azure DevOps are not run: they expect its data, and may call its external systems. A failure sends the change back to the code.
 
 What this does not cover: batch jobs, reports and integrations. Forms are tried in Chrome, by Claude or by hand.
 

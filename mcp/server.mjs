@@ -250,8 +250,8 @@ const tools = [
     },
     {
         name: 'build_and_test',
-        description: 'Builds what changed in the open client, with Microsoft\'s best practice check, updates its local database and runs its SysTest classes. Stops at the first step that fails. Call it after every change.',
-        input: { tests: list('Only these test classes, while you fix one. Leave out to run them all, which a finished change needs') },
+        description: 'Builds what changed in the open client, with Microsoft\'s best practice check, updates its local database and runs the SysTest classes of the change in progress, not the ones the client already had. Stops at the first step that fails. Call it after every change.',
+        input: { tests: list('Only these test classes, while you fix one. Leave out to run all those of the change, which a finished change needs') },
         run: ({ tests: only }) => {
             const Client = openClient();
             const steps = [...(has(Client, 'build', 'needs-build') ? [() => refreshIndex(Client)] : []), { script: 'build', values: { Client, Changed: true } }];

@@ -30,7 +30,7 @@ Read the objects you will touch with the X++ tools (`search`, `get_object_info`,
 
 ## 4. Build and test
 
-Call `build_and_test`. It builds what changed, updates the local database and runs every SysTest class of the writable packages. The check inside `d365fo_file` only proves that some names exist, so the build decides.
+Call `build_and_test`. It builds what changed, updates the local database and runs the SysTest classes that this change adds or edits. The ones already in the client's Azure DevOps are left alone, because they expect the client's data. The check inside `d365fo_file` only proves that some names exist, so the build decides.
 
 - **Build error:** read the message and the source at that line, look up the real name or signature, fix the cause, and run it again.
 - **Best practice warning on an object you changed:** fix it. Leave warnings on other objects alone, and mention them only if they matter.
@@ -39,12 +39,12 @@ Call `build_and_test`. It builds what changed, updates the local database and ru
 
 ## 5. Try it in the browser
 
-Do this when the change touches what a user sees or does: a form, a field, a button, a message, a save. Do it also when the user asks. Skip it for logic that no form shows, and say so in the report. Only after step 4 is green.
+This is the main proof of a change: create the records it needs and use it as a user would. Skip it only for logic that no form shows or starts, and say so in the report. Only after step 4 is green. Without a change there is nothing to try: do not create test classes or records just to set up or open a client.
 
 1. Call `dynamics` with `open`. It returns the address. After every new build call it again.
 2. Use Claude in Chrome (`mcp__claude-in-chrome__*` tools), in a new tab. In a terminal session it needs `claude --chrome`. If it is not available, give the user the steps to do by hand, and go on without claiming the result.
 3. If a sign-in page appears, stop and ask the user to sign in. Never type a password, and never accept a consent for them.
-4. Go through the checks from step 1 as a user would: open the form, type, press the buttons, read the message, save, reopen the record. Take a screenshot at each result.
+4. Create the records the checks need (see step 6), then go through the checks from step 1 as a user would: open the form, type, press the buttons, read the message, save, reopen the record. Take a screenshot at each result.
 5. If something is wrong, go back to step 3.
 
 If another client's site is open, `dynamics` says so: ask the user before closing it.

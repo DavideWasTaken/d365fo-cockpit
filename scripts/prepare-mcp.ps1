@@ -84,7 +84,7 @@ $writableModels = @(Get-Models $writable)
 if (-not $writableModels) { throw "$Client : no model descriptor in $($writable -join ', ')." }
 
 # A new label goes into every language the client already has.
-$languages = @('en-US', 'it') + @($writable | ForEach-Object { Get-ChildItem "$clientDir\src\Metadata\$_\*\AxLabelFile\LabelResources" -Directory -ErrorAction SilentlyContinue } | ForEach-Object Name) |
+$languages = @('en-US', 'it') + @($writable | ForEach-Object { Get-ChildItem "$clientDir\src\Metadata\$_\*\AxLabelFile\LabelResources\*" -Directory -ErrorAction SilentlyContinue } | ForEach-Object Name) |
     Sort-Object -Unique
 
 $start = Get-Date

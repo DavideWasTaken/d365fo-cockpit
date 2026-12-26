@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { startJob, readJob } from './jobs.mjs';
 import { selectNaming, checkCreation } from './naming.mjs';
 
-const identity = { name: 'd365fo-cockpit', version: '1.1.0' };
+const identity = { name: 'd365fo-cockpit', version: '1.2.0' };
 const root = process.env.D365_ROOT || 'C:\\D365';
 const d365fo = path.join(root, 'tools', 'mcp', 'node_modules', 'd365fo-mcp', 'dist', 'index.js');
 const sdk = createRequire(d365fo);   // the MCP library comes with d365fo-mcp
@@ -172,7 +172,7 @@ Then call add_version.`;
 const tools = [
     {
         name: 'status', readOnly: true,
-        description: 'Checks local setup and tests TFVC read access for each linked client without prompting. CHECK means access needs attention and local work can continue. Call before setup or when something fails.',
+        description: 'Checks local setup, silently renews saved Azure DevOps sessions when possible and verifies each client account and TFVC read access. CHECK means access needs attention and local work can continue.',
         input: { localOnly: flag('Check local setup without contacting Azure DevOps') },
         run: ({ localOnly }) => startJob('status', [{ script: 'check-setup', values: { LocalOnly: localOnly === true } }]),
     },
@@ -266,11 +266,14 @@ const tools = [
     },
     {
         name: 'sign_in_azure_devops',
-        description: 'Opens Microsoft\'s sign-in window on the user\'s screen, for the Azure DevOps organization of this client. The source, the tasks and the check-in all use it. No token is needed: never ask for one.',
-        input: { client: clientInput }, required: ['client'],
-        run: ({ client }) => {
+        description: 'Saves a separate Microsoft sign-in for this client and its branches. Tries the saved account silently first. Use only when the user is ready for a browser login. Never ask for credentials. Use status for silent checks.',
+        input: {
+            client: clientInput,
+            switchAccount: flag('Use only when the user explicitly wants to replace the saved Microsoft account for this client. A failed sign-in keeps the previous profile.'),
+        }, required: ['client'],
+        run: ({ client, switchAccount }) => {
             const name = findClient(client);
-            return startJob(`sign-in of ${name}`, [{ script: 'sign-in', values: { Client: name } }]);
+            return startJob(`sign-in of ${name}`, [{ script: 'sign-in', values: { Client: name, SwitchAccount: switchAccount === true } }]);
         },
     },
     {

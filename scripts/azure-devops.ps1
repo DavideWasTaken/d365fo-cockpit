@@ -3,6 +3,9 @@ $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 $clientDir = "$root\clients\$Client"
 $cfg = Get-Content "$clientDir\client.json" -Raw | ConvertFrom-Json
 $workspace = "cockpit-$Client"
+$localCollection = $cfg.tfvc.collection -match '\Ahttp://localhost(:\d+)?(/[\w.-]+){1,2}/?\z'
+$http = $devOpsAccount = $null
+. "$PSScriptRoot\devops-login.ps1"
 
 function Find-Tf {
     $script:tf = $env:TF_EXE
@@ -24,12 +27,36 @@ function Connect-Tfvc {
     }
 }
 
-# Runs TF.exe and returns its output. It uses the Microsoft sign-in made with sign-in.ps1.
+# When no /collection is supplied TF selects the server from the local workspace.
+function Assert-TfCollection([string[]]$Arguments) {
+    $explicit = @($Arguments -match '^[-/]+collection')
+    if ($explicit) {
+        if ($explicit.Count -ne 1 -or $explicit[0] -ne $server) { throw 'Unexpected TFVC collection.' }
+        return
+    }
+    Import-TeamExplorer
+    [void][Reflection.Assembly]::LoadFrom("$(Split-Path $tf)\Microsoft.TeamFoundation.VersionControl.Client.dll")
+    $info = [Microsoft.TeamFoundation.VersionControl.Client.Workstation]::Current.GetLocalWorkspaceInfo("$clientDir\src\Metadata")
+    if ($info.Name -ne $workspace -or ([string]$info.ServerUri).TrimEnd('/') -ne $cfg.tfvc.collection.TrimEnd('/')) {
+        throw "Cannot verify the local TFVC workspace for $Client. Check the mapping and organization."
+    }
+}
+
+# Keep OAuth out of the OS argument list. Never retry a TF command after submission.
 function Invoke-Tf([string[]]$Arguments, [int[]]$Allowed = @(0)) {
-    $ErrorActionPreference = 'Continue'
-    $script:tfOutput = & $tf vc @Arguments /noprompt 2>&1 | ForEach-Object { "$_" }
-    $script:tfExit = $LASTEXITCODE
-    if ($tfOutput -match 'TF30063|TF400813') { throw "$Client is not authorized on $($cfg.tfvc.collection). Sign in with sign-in.ps1, with the account this client gave you." }
+    if ($localCollection) {
+        $ErrorActionPreference = 'Continue'
+        $script:tfOutput = & $tf vc @Arguments /noprompt 2>&1 | ForEach-Object { "$_" }
+        $script:tfExit = $LASTEXITCODE
+    } else {
+        Connect-Api
+        Assert-TfCollection $Arguments
+        if (-not ('TfOAuth' -as [type])) { Add-Type -Path "$PSScriptRoot\TfOAuth.cs" }
+        $result = [TfOAuth]::Run($tf, $Arguments, $http.DefaultRequestHeaders.Authorization.Parameter, (Get-Location).ProviderPath)
+        $script:tfOutput = $result.Lines
+        $script:tfExit = $result.ExitCode
+    }
+    if ($tfOutput -match 'TF30063|TF400813|VS30063|TF401019|TF400324') { throw "Cannot reach TFVC for $Client. Check status and permissions before retrying." }
     if ($Allowed -notcontains $tfExit) { throw "TF.exe $($Arguments[0]) failed ($tfExit): $($tfOutput -join ' ')" }
 }
 
@@ -79,10 +106,8 @@ function ConvertTo-BranchPath([string[]]$Paths) {
     })
 }
 
-# An HTTP client of Microsoft's Team Explorer libraries, with the same sign-in as TF.exe. It never opens a window.
-function Connect-Api {
-    if ($http) { return }
-    Find-Tf
+function Import-TeamExplorer {
+    if (-not $tf) { Find-Tf }
     $folder = Split-Path $tf
     if (-not ('TeamExplorerLibraries' -as [type])) {
         Add-Type -TypeDefinition @'
@@ -104,12 +129,27 @@ public static class TeamExplorerLibraries {
         Add-Type -AssemblyName System.Net.Http
         foreach ($n in 'Common', 'WebApi', 'Client.Interactive') { [void][Reflection.Assembly]::LoadFrom("$folder\Microsoft.VisualStudio.Services.$n.dll") }
     }
+}
+
+# One silently acquired and verified identity for REST and TFVC in this operation.
+function Connect-Api([int]$TimeoutSeconds = 100) {
+    if ($http) {
+        if ($localCollection -or $http.RenewAt -gt [DateTimeOffset]::UtcNow) { return }
+        $http.Dispose()
+        $script:http = $null
+    }
+    Add-Type -AssemblyName System.Net.Http
+    if (-not $localCollection) {
+        Connect-DevOpsProfile $TimeoutSeconds
+        return
+    }
+    Import-TeamExplorer
     $account = New-Object Microsoft.VisualStudio.Services.Client.VssClientCredentials
     $account.PromptType = 'DoNotPrompt'
     # Making the connection tells the account which organization it is for.
     [void](New-Object Microsoft.VisualStudio.Services.WebApi.VssConnection([Uri]$cfg.tfvc.collection, $account))
     $script:http = New-Object Net.Http.HttpClient((New-Object Microsoft.VisualStudio.Services.Common.VssHttpMessageHandler($account, (New-Object Microsoft.VisualStudio.Services.Common.VssHttpRequestSettings))))
-    $http.Timeout = [TimeSpan]::FromSeconds(100)
+    $http.Timeout = [TimeSpan]::FromSeconds($TimeoutSeconds)
 }
 
 # Calls the REST API of the client's project, or of its whole organization. $Path starts after "_apis/".

@@ -19,6 +19,7 @@ if ($Branch -and $Branch -ne $cfg.tfvc.branch) {
     if ($cfg.tfvc.branch) { throw "$Client is already linked to $($cfg.tfvc.collection) $($cfg.tfvc.branch)." }
     $organization = if ($Collection) { $Collection.TrimEnd('/') } else { $cfg.tfvc.collection }
     if (-not $organization) { throw "$Client has no Azure DevOps organization. Give it with -Collection." }
+    if ($cfg.tfvc.collection -and $cfg.tfvc.collection.TrimEnd('/') -ne $organization) { throw 'The organization differs from the client configuration.' }
     $cfg | Add-Member tfvc ([ordered]@{ collection = $organization; branch = $Branch }) -Force
     [IO.File]::WriteAllText("$clientDir\client.json", ($cfg | ConvertTo-Json))
 }

@@ -24,6 +24,7 @@ Then call `status`, fix one missing item, and call it again.
 | Git, Python, MSBuild | `winget install --exact --id` with `Git.Git`, `Python.Python.3.13`, `Microsoft.VisualStudio.2022.BuildTools`. Restart Claude Code or Codex afterwards, so it sees them |
 | .NET SDK | Adding a version needs SDK 8 or later to build its bridge. Existing bridges work without it. Cockpit checks `PATH` first, then `DOTNET_ROOT`. For a portable SDK, point `DOTNET_ROOT` at the directory containing `dotnet.exe`. To install the SDK, use `winget install --exact --id Microsoft.DotNet.SDK.8` |
 | TF.exe | Only for real clients: Visual Studio Team Explorer 2022, `https://aka.ms/vs/17/release/vs_TeamExplorer.exe` |
+| Azure CLI | For Azure DevOps Services use `winget install --exact --id Microsoft.AzureCLI` or the portable Windows ZIP described in `docs/setup.md` |
 | SQL Server and ODBC driver, test runner setting | `install_sql`, only after the user has read and accepted the licenses |
 | A Dynamics version | The user downloads the files from LCS: `add_client` lists them when the version is missing. Then `add_version` with that folder |
 | Exact references | `prepare_references`, once per version. It takes one to two hours in the background and 12 GB of free memory. If the client is about to move to another version, do it for that one. Work can start without it, but "where is it used" is then a search by name |
@@ -45,7 +46,7 @@ The first `dynamics` call asks for administrator rights twice: for a local certi
 Ask in one message for what is missing: the name, the exact Dynamics version, the Azure DevOps organization, and whether the client allows its source on this PC and its use with an AI assistant. Without that permission, stop.
 
 1. `add_client`. If the version is missing it lists the files to download.
-2. `sign_in_azure_devops`. Tell the user first: Microsoft's sign-in window opens, and they use the account this client gave them. Never ask for a token.
+2. `sign_in_azure_devops` saves a Microsoft sign-in for this client and its branches. Existing clients also need to sign in once after upgrading. Tell the user to choose this client's account in the browser if prompted. Normal operations try silent renewal. Only use `switchAccount: true` when the user explicitly requests a change of account. Never request credentials or read the Azure CLI cache.
 3. If the user does not know the branch, find it with `browse_azure_devops`: it is the folder that contains `Metadata`. If there are several, ask which one is for development, and whether the user also does the merges into the next one, such as UAT. Development alone is the normal case.
 4. `get_latest` with the branch and `preview`. Tell the user that it creates a private workspace named `cockpit-<client>` on the server, which the administrators can see. Then `get_latest` without preview.
 5. `set_packages` without packages lists what is there, in order. Propose which ones are third-party from publisher and layer, and let the user confirm. Then call it again with the choice.

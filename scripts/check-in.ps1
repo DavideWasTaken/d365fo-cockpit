@@ -52,7 +52,7 @@ try {
 
     $lines = @($changes | Sort-Object { $_.item } | ForEach-Object { "$($_.chg)  $($_.item)" })
     $contents = $changes | Sort-Object { $_.item } | ForEach-Object { if ($_.local -and (Test-Path -LiteralPath $_.local -PathType Leaf)) { (Get-FileHash -LiteralPath $_.local).Hash } }
-    $bytes = [Text.Encoding]::UTF8.GetBytes((@($Client, $WorkItem, $Action, $newState, $Comment, $tests) + $lines + $contents) -join "`n")
+    $bytes = [Text.Encoding]::UTF8.GetBytes((@($Client, $cfg.tfvc.collection, $devOpsAccount, $WorkItem, $Action, $newState, $Comment, $tests) + $lines + $contents) -join "`n")
     $expected = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '').Substring(0, 8)
 
     Write-Host "$Client : $($cfg.tfvc.collection) $($cfg.tfvc.branch)"

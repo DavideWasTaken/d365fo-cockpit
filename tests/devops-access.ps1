@@ -6,17 +6,18 @@ $scripts = "$PSScriptRoot\..\scripts"
 New-Item -ItemType Directory -Path "$root\scripts" | Out-Null
 try {
     $env:D365_ROOT = $root
-    foreach ($name in 'check-setup', 'dotnet-sdk', 'check-devops') {
+    foreach ($name in 'check-setup', 'dotnet-sdk', 'check-devops', 'devops-login') {
         $path = "$scripts\$name.ps1"
         if (Test-Path -LiteralPath $path) { Copy-Item -LiteralPath $path -Destination "$root\scripts" }
     }
     # The real script also reuses its HTTP client for the lifetime of a single operation.
     @'
 Add-Type -AssemblyName System.Net.Http
+. "$PSScriptRoot\devops-login.ps1"
 $cfg = Get-Content -LiteralPath "$env:D365_ROOT\clients\$Client\client.json" -Raw | ConvertFrom-Json
-function Connect-Api {
+function Connect-Api([int]$TimeoutSeconds) {
     if ($http) { throw 'Unexpected shared client' }
-    $script:http = [pscustomobject]@{ Timeout = $null; Owner = $Client }
+    $script:http = [pscustomobject]@{ Timeout = [TimeSpan]::FromSeconds($TimeoutSeconds); Owner = $Client }
     $http | Add-Member ScriptMethod Dispose { Add-Content -LiteralPath "$env:D365_ROOT\closed" -Value $this.Owner }
     $http | Add-Member ScriptMethod GetAsync {
         param($url)

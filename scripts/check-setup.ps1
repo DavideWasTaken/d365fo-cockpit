@@ -19,6 +19,7 @@ Write-Host 'This PC'
 Show-Check 'Git' (Test-Command git) 'install Git for Windows'
 Show-Check 'MSBuild' (& $found 'Microsoft.Component.MSBuild' 'MSBuild\Current\Bin\MSBuild.exe') 'install Visual Studio Build Tools 2022'
 Show-Check 'TF.exe, for real clients' (& $found 'Microsoft.VisualStudio.TeamExplorer' 'Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\TF.exe') 'install Visual Studio Team Explorer 2022' -Optional
+Show-Check 'Azure CLI, for cloud sign-in' ((Test-Path -LiteralPath "$root\tools\azure-cli\bin\az.cmd") -or (Test-Command az.cmd)) 'install Azure CLI for Windows, see docs/setup.md' -Optional
 Show-Check 'Python' (Test-Command python) 'install Python 3.8 or later'
 # Existing bridges work without the SDK. Adding a new version still needs it.
 . "$PSScriptRoot\dotnet-sdk.ps1"

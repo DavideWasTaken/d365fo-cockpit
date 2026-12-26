@@ -78,7 +78,7 @@ Only the files of the change are checked in: anything else you have pending stay
 ## Requirements
 
 - Windows 10 or 11, about 45 GB free on an SSD for the first version and client, and 16 GB of memory or more. 32 GB for several clients at once
-- Visual Studio Build Tools 2022 with MSBuild, and Team Explorer 2022 for real clients
+- Visual Studio Build Tools 2022 with MSBuild, Team Explorer 2022 for TFVC and [Azure CLI](docs/setup.md) for Azure DevOps Services
 - Claude Code 2.1.275 or later, or Codex 0.164 or later, and [Git for Windows](https://git-scm.com)
 - To let the AI try changes in the browser: [Claude in Chrome](https://claude.com/chrome), in a terminal with `claude --chrome`. In Codex, its own browser
 - Python 3.8 or later, and .NET SDK 8 or later to add a Dynamics version

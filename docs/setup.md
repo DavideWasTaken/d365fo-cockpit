@@ -43,6 +43,8 @@ Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurs
 
 **4. Add a real client**, once it is authorized. Third-party packages are built too, but nobody can change them from here.
 
+For Azure DevOps Services, install [Azure CLI for Windows](https://learn.microsoft.com/cli/azure/install-azure-cli-windows) with `winget install --exact --id Microsoft.AzureCLI` or extract Microsoft's x64 ZIP under `C:\D365\tools\azure-cli` so it contains `bin\az.cmd`. Use a current release that supports `az login --skip-subscription-discovery`. The organization must allow Microsoft Entra sign-in through Azure CLI in a browser. No Azure subscription is required.
+
 ```powershell
 .\scripts\new-client.ps1 -Name Contoso -Version $version -Collection https://dev.azure.com/contoso
 .\scripts\sign-in.ps1 -Client Contoso
@@ -56,9 +58,11 @@ Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurs
 
 The first `get-latest.ps1` creates a private workspace named `cockpit-Contoso` on the server, which its administrators can see. `set-packages.ps1` without packages lists what the source contains.
 
-`sign-in.ps1` opens Microsoft's sign-in window when needed. Use the account for that client's organization. Team Explorer can reuse a previous sign-in. Microsoft may require authentication again. Each client stores its own organization URL. Cockpit leaves account selection to Microsoft and stores no passwords or tokens.
+Sign in once per client, including clients set up before this feature. Use the account for that organization in Microsoft's browser window. Cockpit verifies the Azure DevOps identity and TFVC read access before saving the association. Only use `.\scripts\sign-in.ps1 -Client Contoso -SwitchAccount` or `switchAccount: true` in the MCP to deliberately change accounts. A failed attempt leaves the previous profile active.
 
-The MCP `status` tool checks TFVC read access separately for each linked client, without prompting. It checks the configured branch, or the TFVC root until you select a branch. A successful read verifies access at that moment. It does not identify which account was used or prove check-in rights. Use `localOnly: true` to check just the PC.
+The profile lives under `%LOCALAPPDATA%\D365FO-Cockpit\AzureDevOps` for the current Windows user. Each client has its own Azure CLI configuration directory, even when two clients share an organization. Branches of the same client share the profile. The local `account.json` identifies the organization, tenant, account and active profile. Azure CLI manages its [encrypted MSAL cache on Windows](https://learn.microsoft.com/cli/azure/msal-based-azure-cli). Keep this directory private. Cockpit leaves your default Azure CLI configuration alone.
+
+The MCP `status` tool attempts silent renewal, checks the saved identity and reads the configured TFVC branch, or the root until you choose a branch. It never prompts. Read access alone does not establish check-in rights. Use `localOnly: true` to check just the PC. If Microsoft requires another sign-in or MFA, only the affected client needs attention.
 
 If you see `CHECK`, you can still work locally. For an authentication error, use `sign_in_azure_devops` for the affected client and repeat `status`. For a permissions error, verify the account and its access to the branch. A network failure leaves access unverified.
 

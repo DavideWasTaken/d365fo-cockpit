@@ -11,7 +11,7 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 | One plugin for Claude Code | Setup, clients, changes, tests and check-in from a conversation, which stays on one client | Real client |
 | The same plugin for Codex | Same tools, method and rules, from the same repository | Fictitious client |
 | Client setup | Client, sign-in, branch, packages in dependency order, database, tests and index, guided by Claude | Real client |
-| Azure DevOps sign-in | Microsoft's own window, once per client. No password or token to handle | Real client |
+| Azure DevOps sign-in | Microsoft handles accounts. The setup check verifies TFVC read access separately for each linked client without prompting | Real client |
 | Get latest | One organization, account and workspace per client, with a preview | Real client |
 | Local X++ build | Custom and third-party packages, with compiler errors and best practices | Real client |
 | X++ index | Microsoft standard shared per version, plus every model of the client | Real client |

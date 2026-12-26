@@ -17,6 +17,8 @@ In Codex the checks around edits start only after the user approves them: ask th
 
 Then call `status`, fix one missing item, and call it again.
 
+`status` also checks each linked client's TFVC read access without prompting. Use `localOnly: true` if the user wants no network access. A `CHECK` result leaves local work available. Report the affected client and reason. A network failure does not show that the user signed out. For authentication failures, use `sign_in_azure_devops` only for the affected client when the user is ready for Microsoft's window. Then verify access with `status`.
+
 | Missing | How to fix it |
 |---|---|
 | Git, Python, MSBuild | `winget install --exact --id` with `Git.Git`, `Python.Python.3.13`, `Microsoft.VisualStudio.2022.BuildTools`. Restart Claude Code or Codex afterwards, so it sees them |

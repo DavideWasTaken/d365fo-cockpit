@@ -171,8 +171,9 @@ Then call add_version.`;
 const tools = [
     {
         name: 'status', readOnly: true,
-        description: 'What is ready and what is missing on this PC, for each Dynamics version and each client, with the fix. Call it before any setup, and when something does not work.',
-        run: () => startJob('status', [{ script: 'check-setup' }]),
+        description: 'Checks local setup and tests TFVC read access for each linked client without prompting. CHECK means access needs attention and local work can continue. Call before setup or when something fails.',
+        input: { localOnly: flag('Check local setup without contacting Azure DevOps') },
+        run: ({ localOnly }) => startJob('status', [{ script: 'check-setup', values: { LocalOnly: localOnly === true } }]),
     },
     {
         name: 'install_sql',

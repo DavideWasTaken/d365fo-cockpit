@@ -1,5 +1,6 @@
 # Says what is ready and what is missing on this PC, with the command that fixes it. Changes nothing.
-#   .\check-setup.ps1
+#   .\check-setup.ps1 [-LocalOnly]   skip Azure DevOps reads with -LocalOnly
+param([switch]$LocalOnly)
 $ErrorActionPreference = 'Stop'
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 $script:missing = 0
@@ -44,10 +45,20 @@ foreach ($v in $versions) {
     Show-Check 'MCP bridge' (Test-Path "$root\tools\bridge-$($v.Name)\D365MetadataBridge.exe") "build-bridge.ps1 -Version $($v.Name)"
     Show-Check 'exact references, for where-is-it-used' (Test-Path "$($v.FullName)\references.db") "prepare-references.ps1 -Version $($v.Name)" -Optional
 }
+$accessIssues = 0
 foreach ($file in Get-ChildItem "$root\clients\*\client.json" -ErrorAction SilentlyContinue) {
     $c = Get-Content $file -Raw | ConvertFrom-Json
     $d = $file.DirectoryName
     Write-Host "Client $($c.name), version $($c.version)"
+    if ($c.tfvc.collection -and -not $LocalOnly) {
+        try { $access = & "$PSScriptRoot\check-devops.ps1" -Client $file.Directory.Name }
+        catch { $access = 'unverified, check the local client configuration' }
+        if ($access -eq 'ok') { Write-Host '  ok      Azure DevOps TFVC read' }
+        else {
+            $accessIssues++
+            Write-Host "  CHECK   Azure DevOps TFVC read  ->  $access"
+        }
+    }
     $fix = "prepare-client.ps1 -Client $($c.name)"
     Show-Check 'source' ($c.packages -and -not ($c.packages | Where-Object { -not (Test-Path "$d\src\Metadata\$_\Descriptor") })) "get-latest.ps1 and set-packages.ps1 -Client $($c.name)"
     Show-Check 'build' ($c.packages -and (-not (Test-Path "$d\build\needs-build")) -and -not ($c.packages | Where-Object { -not (Test-Path "$d\build\projects\$_\good-build.txt") })) "build.ps1 -Client $($c.name) -Changed"
@@ -57,5 +68,6 @@ foreach ($file in Get-ChildItem "$root\clients\*\client.json" -ErrorAction Silen
     if (-not $c.tfvc.branch) { Write-Host '  note    no Azure DevOps branch: get latest, tasks and check-in are off' }
 }
 if (-not (Test-Path "$root\clients\*\client.json")) { Write-Host 'No clients yet: new-client.ps1' }
-Write-Host $(if ($missing) { "$missing missing" } else { 'Everything is ready' })
+if ($accessIssues) { Write-Host "$accessIssues Azure DevOps access checks need attention" }
+Write-Host $(if ($missing) { "$missing missing" } elseif ($LocalOnly -or $accessIssues) { 'Local setup is ready' } else { 'Everything is ready' })
 if ($missing) { exit 1 }

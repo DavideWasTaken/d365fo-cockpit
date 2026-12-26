@@ -2,7 +2,7 @@
 
 The plugin does all this from a conversation: see the [README](../README.md#install-it). These are the same steps by hand.
 
-Run the commands in PowerShell, from the repository folder. At any point, `.\scripts\check-setup.ps1` lists what is ready and what is missing, with the command that fixes it.
+Run the commands in PowerShell, from the repository folder. At any point, `.\scripts\check-setup.ps1` lists what is ready and what is missing. Use `-LocalOnly` to skip Azure DevOps requests.
 
 **1. Install the tools.** SQL Server is used only for the test databases: it listens on this PC only, takes at most 4 GB of memory and starts on demand. The script also sets the machine value that lets the Dynamics test runner use one database per client. Read the licenses of SQL Server 2022 Developer and ODBC Driver 17 first.
 
@@ -56,7 +56,11 @@ Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurs
 
 The first `get-latest.ps1` creates a private workspace named `cockpit-Contoso` on the server, which its administrators can see. `set-packages.ps1` without packages lists what the source contains.
 
-`sign-in.ps1` opens Microsoft's own sign-in window, once for each client. Use the account that client gave you. The source, the tasks and the check-in all use it, with the permissions of that account, and there is no token to create.
+`sign-in.ps1` opens Microsoft's sign-in window when needed. Use the account for that client's organization. Team Explorer can reuse a previous sign-in. Microsoft may require authentication again. Each client stores its own organization URL. Cockpit leaves account selection to Microsoft and stores no passwords or tokens.
+
+The MCP `status` tool checks TFVC read access separately for each linked client, without prompting. It checks the configured branch, or the TFVC root until you select a branch. A successful read verifies access at that moment. It does not identify which account was used or prove check-in rights. Use `localOnly: true` to check just the PC.
+
+If you see `CHECK`, you can still work locally. For an authentication error, use `sign_in_azure_devops` for the affected client and repeat `status`. For a permissions error, verify the account and its access to the branch. A network failure leaves access unverified.
 
 **Only if you also do the merges**, add the other branch as a second working copy. Without it, the client simply has its development branch:
 

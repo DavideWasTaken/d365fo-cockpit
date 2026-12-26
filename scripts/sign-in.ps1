@@ -1,5 +1,5 @@
-# Signs in to the Azure DevOps organization of one client: Microsoft's own window, once, with the account this client gave you.
-# The source, the tasks and the check-in all use it. Windows keeps it for this user, and no password or token passes through here.
+# Uses Microsoft's sign-in window for one client's Azure DevOps organization when needed.
+# Team Explorer can reuse a previous sign-in for source, tasks and check-in.
 #   .\sign-in.ps1 -Client Contoso
 param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client)
 $ErrorActionPreference = 'Stop'

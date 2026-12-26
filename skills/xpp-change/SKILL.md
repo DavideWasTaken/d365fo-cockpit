@@ -12,19 +12,27 @@ The tools come from the `dynamics-365` MCP server. Work through the steps in ord
 - Call `open_client` with the client the user named. If it says the client is not ready, follow the `d365-setup` skill first.
 - Restate the expected behaviour as checks: input, action, expected result. Include one case that must keep working as before. Show them to the user in a few lines and go on.
 - If the request is a failing build, build first and start from the real error.
-- Ask the user only when the business rule is unclear. Find technical facts yourself.
+- Resolve technical questions from the source. Ask about unclear business rules and, only when creating an object, naming choices the model does not settle.
 
 ## 2. Look up
 
 Read the objects you will touch with the X++ tools (`search`, `get_object_info`, `find_references`, `extension_info`): exact signatures, existing extensions of the same method, existing labels. Before you change something that exists, read all its uses with `find_references`: they are what the change can break. Before you write something new, `search` the client's own models for a class, method or label that already does it, and reuse it. If another extension already wraps the method, make sure both still work together.
+
+### Choose the target and its naming rules
+
+Select the writable model that already owns this feature or extends the same object. Otherwise choose the one whose dependencies fit. Tell the user which model you chose. If it differs from the active model in `open_client`, call `model_naming` with its exact `modelName` before `prepare`.
+
+- Read the examples in the naming report and inspect similar objects in the selected model. Reuse an existing extension when it fits. Respect saved user choices and leave existing names alone.
+- For a new object use the model's `prefix`. For metadata extensions use `element`. For X++ extension classes use the rule for the target type (`table`, `form` or `class`). For data sources and controls look up matching examples separately.
+- If the needed rule is undecided, show a concrete example using the intended object and ask the user which convention to use. For an empty model, ask only for what the first creation needs. Never prompt for naming on a read, a build or an edit to an existing object.
+- Save only the user's explicit choices with `model_naming`. Use `{0}` for the base name in formats. After a change of model or rules, run `prepare` again for a fresh token. Give the same `modelName` to the writer. Use `model` for `labels`.
 
 ## 3. Change
 
 - Make the smallest change that satisfies the checks. Prefer Chain of Command and event handlers.
 - Call `prepare` first, with the object you extend: it returns the existing extensions, the tests that cover it and the `groundingToken` that writing an extension requires.
 - Write with `d365fo_file`, `generate_object` and `labels`. A direct edit works only below the client's `src` folder: call `update_symbol_index` with the `model` after it, and never change source with a shell command: only edits are checked and remembered for the build.
-- Choose the model yourself, do not ask: the one that already holds the objects of this feature or extends the same standard object, otherwise the one whose dependencies fit. Give it as `modelName`, because the default is only the last writable model. Say which one you chose.
-- Choose the names yourself too: look at the prefix of the existing objects of that model and follow it. Put every user text in a label.
+- Put every user text in a label. Reuse labels and follow the label files of the feature you are changing.
 - Keep the business rule in a class method that needs no database when you can, and cover it with SysTest methods, including the boundary values.
 - When you fix a defect, write the test that shows it first.
 - If a write is refused, do not work around it. Read the reason: the package is probably read-only.

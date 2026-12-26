@@ -18,6 +18,24 @@ For database synchronization, `sync-database.ps1` runs the Microsoft engine in a
 
 Everything that belongs to a client stays in that client's folder.
 
+## Object names
+
+`open_client` reads the selected writable model in the local branch. It counts distinct names for the object prefix, metadata extensions and X++ extension classes targeting tables, forms and classes. The target comes from the `ExtensionOf` attribute. A rule needs at least three matching names and 70% agreement. Otherwise the agent sees up to two examples and asks when it first needs that rule to create something.
+
+`model_naming` with just a `modelName` selects that model and shows the evidence. A choice supplied by the user overrides the examples. For instance, the following arguments set a prefix and a table extension class format in one model.
+
+```json
+{
+  "modelName": "Contoso",
+  "prefix": "CT",
+  "table": "CT{0}Tbl_Extension"
+}
+```
+
+Here `{0}` stands for the object being extended. Use `element` for metadata extensions such as `{0}.CTExtension`, and `form` or `class` for the other X++ targets. Use `-` as the prefix for unprefixed objects. Pass `"reset": ["table"]` with the model name to learn the table rule from source again.
+
+The local `naming.json` holds only explicit preferences, grouped by model. It stays outside the TFVC workspace and survives a rebuild. The agent selects the model before `prepare` so naming checks and writes use the same X++ process and grounding token.
+
 ## The agent loop
 
 The plugin has three parts, so a request in plain words becomes a checked change:
@@ -78,6 +96,7 @@ C:\D365\                      change it with the D365_ROOT variable
   versions\<version>\         Microsoft files, the standard index and its exact references, shared
   clients\<name>\
     client.json               version, packages, read-only packages, Azure DevOps branch
+    naming.json               optional user choices for object names, by model
     src\                      X++ source
     build\  out\              build output
     mcp\                      X++ index

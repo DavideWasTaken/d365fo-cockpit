@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { startJob, readJob } from './jobs.mjs';
+import { selectNaming, checkCreation } from './naming.mjs';
 
 const root = process.env.D365_ROOT || 'C:\\D365';
 const d365fo = path.join(root, 'tools', 'mcp', 'node_modules', 'd365fo-mcp', 'dist', 'index.js');
@@ -32,6 +33,7 @@ const family = (name) => readClient(name).branchOf ?? name;   // Contoso and its
 let open;          // the client of this conversation
 let xpp;           // connection to that client's d365fo-mcp server
 let xppTools = [];
+let naming;        // conventions of the writable model selected for this conversation
 // These expect a development VM. build_and_test replaces them.
 const hidden = new Set(['build_d365fo_project', 'run_bp_check', 'run_systest_class']);
 const writers = new Set(['d365fo_file', 'generate_object', 'labels']);
@@ -48,11 +50,11 @@ function openClient() {
     return open;
 }
 
-async function startXpp(config, database) {
+async function startXpp(config, database, modelEnv) {
     const transport = new StdioClientTransport({
         command: process.execPath, args: [d365fo], stderr: 'ignore',
         env: {
-            ...process.env, D365FO_CONFIG: config,
+            ...process.env, ...modelEnv, D365FO_CONFIG: config,
             // axdb_sql: read-only queries on this client's local test database, and on no other.
             ...(database ? { D365FO_SQL_ENABLED: 'true', D365FO_SQL_SERVER: 'localhost', D365FO_SQL_TRUST_CERTIFICATE: 'true', D365FO_SQL_DATABASE: database } : {}),
         },
@@ -74,8 +76,13 @@ async function toolsBeforeOpening() {
     } catch { return []; }
 }
 
-async function connect(name) {
-    const { connection, tools } = await startXpp(path.join(clientDir(name), 'mcp', 'd365fo-mcp.json'), has(name, 'run', 'database-ready') && `D365_${name.replace(/\W/g, '_')}`);
+async function connect(name, profile = selectNaming(clientDir(name), name === open ? naming?.model : undefined)) {
+    // Keep prepare's grounding tokens alive when a second lookup confirms the same settings.
+    const reuse = xpp && open === name && JSON.stringify(naming.env) === JSON.stringify(profile.env);
+    if (reuse) { naming = profile; return; }
+    await disconnect();
+    const { connection, tools } = await startXpp(path.join(clientDir(name), 'mcp', 'd365fo-mcp.json'), has(name, 'run', 'database-ready') && `D365_${name.replace(/\W/g, '_')}`, profile.env);
+    naming = profile;
     xpp = connection;
     xppTools = tools;
     connection.onclose = () => { if (xpp === connection) xpp = undefined; };
@@ -107,6 +114,7 @@ function describe(name) {
     return [
         `Client ${name}, Dynamics ${c.version}`,
         `Packages you may change: ${writable.join(', ')}`,
+        naming.description,
         `Read-only packages: ${readOnly.join(', ') || 'none'}. Extend them from a writable package instead.`,
         `Source: ${path.join(clientDir(name), 'src', 'Metadata')}`,
         has(name, 'run', 'database-ready') ? 'Local test database: ready' : 'Local test database: none, so tests cannot run',
@@ -308,11 +316,31 @@ const tools = [
                 !has(name, 'mcp', 'data', 'xpp-metadata.db') && 'it is not prepared: prepare_client',
             ].filter(Boolean);
             if (missing.length) throw new Error(`${name} is not ready. ${missing.join('. ')}.`);
-            if (open !== name) await disconnect();   // another branch of the same client
-            if (!xpp) await connect(name);
+            await connect(name);
             open = name;
             await server.sendToolListChanged();
             return { text: describe(name) };
+        },
+    },
+    {
+        name: 'model_naming',
+        description: 'Select a writable model before prepare and inspect conventions learned from its own source. Pass only modelName to inspect. Save rules only when the user has chosen them. Ask about missing rules only when creating an object of that kind. A change of model or rules requires a fresh prepare.',
+        input: {
+            modelName: text('An exact writable model name from open_client'),
+            prefix: text('Prefix for new objects, e.g. ABC. Use - for no prefix'),
+            element: text('Metadata extension name, e.g. {0}.ABCExtension'),
+            table: text('X++ extension class for a table, e.g. ABC{0}Tbl_Extension'),
+            form: text('X++ extension class for a form, e.g. ABC{0}Form_Extension'),
+            class: text('X++ extension class for a class, e.g. ABC{0}Class_Extension'),
+            reset: list('Return these rules to source inference: prefix, element, table, form, class'),
+        },
+        required: ['modelName'],
+        run: async ({ modelName, ...changes }) => {
+            const name = openClient();
+            if (!xpp) throw new Error('The X++ tools are being refreshed. Call progress, then try again.');
+            const profile = selectNaming(clientDir(name), modelName, changes);
+            await connect(name, profile);
+            return { text: profile.description };
         },
     },
     {
@@ -401,7 +429,10 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) =
         const name = openClient();
         if (!xppTools.some((t) => t.name === params.name)) throw new Error(`${name} has no tool ${params.name}. axdb_sql needs the local test database.`);
         if (!xpp) throw new Error('The X++ tools are being refreshed. Call progress, then try again.');
-        if (writers.has(params.name)) markChanged(name);
+        if (writers.has(params.name)) {
+            checkCreation(naming, params.name, params.arguments ?? {});
+            markChanged(name);
+        }
         return await xpp.callTool(params, undefined, { signal, timeout: 600_000 });
     } catch (e) {
         return { content: [{ type: 'text', text: e.message }], isError: true };

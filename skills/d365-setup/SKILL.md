@@ -49,7 +49,7 @@ Ask in one message for what is missing: the name, the exact Dynamics version, th
 5. `set_packages` without packages lists what is there, in order. Propose which ones are third-party from publisher and layer, and let the user confirm. Then call it again with the choice.
 6. `prepare_client`, 10 to 20 minutes the first time. It links binary-only dependencies declared in `ModuleReferences` automatically. Keep those out of `set_packages`. If it reports missing runtime packages, check the source download and package selection.
 7. Only if the user does the merges: `add_branch` for the other branch, then `get_latest` and `prepare_client` on the new name. It can also be added later. It takes its own folder and local database.
-8. `open_client`, when the user wants to start.
+8. `open_client`, when the user wants to start. It inspects the active writable model and reports naming conventions. Leave undecided rules for the first creation that needs them.
 
 ## 4. Update a client
 

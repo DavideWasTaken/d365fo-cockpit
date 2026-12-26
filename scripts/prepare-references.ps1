@@ -59,7 +59,7 @@ if (-not $Client) {
             foreach ($p in @($running | Where-Object HasExited)) {
                 Save-References $p
                 $done++
-                Write-Host "$Version / $($p.Package) : references ready, $([int]($p.ExitTime - $p.StartTime).TotalSeconds) s ($done of $($packages.Count))"
+                Write-Host "$Version / $($p.Package) : references ready, $([int]((Get-Date) - $p.StartTime).TotalSeconds) s ($done of $($packages.Count))"
             }
             $running = @($running | Where-Object { -not $_.HasExited })
             $free = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB

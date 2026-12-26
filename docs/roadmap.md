@@ -19,8 +19,7 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 | Work items and check-in | Only the chosen files, associate or resolve, and always after a person's yes | Fictitious clients |
 | Branch merges | Changesets or a work item from one branch to another, built and tested before the check-in | Fictitious clients |
 | Exact "where is it used" | Every use of an object in code and metadata, from Microsoft's own compiler. Optional: without it the search is by name | Fictitious client, with 68 of the 154 standard packages |
-| Several clients open in Chrome | One site, sign-in and database per client, at the same time | Fictitious clients |
-| Version trial | A client's code on a new Microsoft version, in a separate copy, before the update | Fictitious client, with one version standing in for the new one |
+| Several clients open in Chrome | One site, sign-in and database per client, at the same time | Real client |
 
 ## Next
 

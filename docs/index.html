@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>D365FO Cockpit: Dynamics 365 F&amp;O development without a VM</title>
-<meta name="description" content="Work on all your Dynamics 365 Finance &amp; Operations clients from one Windows PC, with Claude Code and no development VM.">
+<meta name="description" content="Work on all your Dynamics 365 Finance &amp; Operations clients from one Windows PC, with Claude Code or Codex and no development VM.">
 <meta property="og:title" content="D365FO Cockpit">
 <meta property="og:description" content="All your Dynamics 365 F&amp;O clients on one PC. No development VM.">
 <meta property="og:image" content="https://davidewastaken.github.io/d365fo-cockpit/img/social.png">
@@ -81,7 +81,7 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
   <div class="hero">
     <div>
       <h1>All your Dynamics 365 F&amp;O clients on one PC. No VM.</h1>
-      <p>Name a client and say what you need. Claude changes that client's X++, builds it, tests it in Dynamics on your PC, and asks you before anything is checked in.</p>
+      <p>Name a client and say what you need, in Claude Code or Codex. The AI changes that client's X++, builds it, tests it in Dynamics on your PC, and asks you before anything is checked in.</p>
       <a class="btn main" href="#install">Install it</a><a class="btn alt" href="https://github.com/DavideWasTaken/d365fo-cockpit">View on GitHub</a>
     </div>
     <div class="run">
@@ -113,7 +113,7 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
 
 <section class="stackbg" id="how"><div class="wrap">
   <h2>One copy of Dynamics, one environment per client</h2>
-  <p>Microsoft's files are stored once per version. Each client is a thin layer on top, with only what belongs to it, so two clients can be tested at the same time. The database starts empty, and Claude creates the data a test needs.</p>
+  <p>Microsoft's files are stored once per version. Each client is a thin layer on top, with only what belongs to it, so two clients can be tested at the same time. The database starts empty, and the AI creates the data a test needs.</p>
   <div class="stack">
     <div class="client"><h3>Client A</h3><ul><li>X++ source</li><li>Index for the AI</li><li>Local build</li><li>Database and web address</li></ul></div>
     <div class="client on"><h3>Client B, open in this conversation</h3><ul><li>X++ source</li><li>Index for the AI</li><li>Local build</li><li>Database and web address</li></ul></div>
@@ -134,8 +134,9 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
 <section class="stackbg" id="install"><div class="wrap">
   <h2>Install it by asking</h2>
   <div class="steps">
-    <div><h3>In a terminal, add the plugin to Claude Code</h3><div class="code"><pre>claude plugin install d365fo-cockpit --marketplace DavideWasTaken/d365fo-cockpit</pre><button type="button">Copy</button></div></div>
-    <div><h3>Restart Claude Code and paste this</h3><p>It installs what is missing, asks before each step that needs you, and ends with a working fictitious client.</p><div class="code"><pre>Set up this PC with the d365-setup skill of D365FO Cockpit, so I can build
+    <div><h3>In a terminal, add the plugin</h3><p>Claude Code:</p><div class="code"><pre>claude plugin install d365fo-cockpit --marketplace DavideWasTaken/d365fo-cockpit</pre><button type="button">Copy</button></div><p style="margin-top:1.2rem">Codex, then type /hooks in it and approve the hooks of this plugin:</p><div class="code"><pre>codex plugin marketplace add DavideWasTaken/d365fo-cockpit
+codex plugin add d365fo-cockpit@d365fo-cockpit</pre><button type="button">Copy</button></div></div>
+    <div><h3>Restart it and paste this</h3><p>It installs what is missing, asks before each step that needs you, and ends with a working fictitious client.</p><div class="code"><pre>Set up this PC with the d365-setup skill of D365FO Cockpit, so I can build
 and test Dynamics 365 F&amp;O customizations without a development VM.
 Finish with the fictitious client DemoA: build it and run its tests.
 
@@ -165,7 +166,7 @@ At the end, tell me what works, what is missing, and what to ask you next.</pre>
   </div>
   <div>
     <h2>What you need</h2>
-    <ul><li>Windows 10 or 11, 45 GB free on an SSD, 16 GB of memory. 32 GB for several clients at once</li><li>Claude Code, and access to LCS to download Microsoft's files</li><li>Each client's permission to keep its source on your PC and use it with an AI assistant</li><li>The client's source in Azure DevOps, with TFVC</li><li>Your Dynamics licenses, and the client's test and production environments, as today</li></ul>
+    <ul><li>Windows 10 or 11, 45 GB free on an SSD, 16 GB of memory. 32 GB for several clients at once</li><li>Claude Code or Codex, and access to LCS to download Microsoft's files</li><li>Each client's permission to keep its source on your PC and use it with an AI assistant</li><li>The client's source in Azure DevOps, with TFVC</li><li>Your Dynamics licenses, and the client's test and production environments, as today</li></ul>
     <p style="margin-top:1.2rem"><a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/roadmap.md">Every feature and where it was tried</a></p>
   </div>
 </div></section>

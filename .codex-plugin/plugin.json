@@ -1,0 +1,52 @@
+{
+  "name": "d365fo-cockpit",
+  "version": "1.0.0",
+  "description": "Change, build and test Dynamics 365 F&O (X++) code of several clients on one Windows PC, without a development VM.",
+  "author": {
+    "name": "DavideWasTaken"
+  },
+  "homepage": "https://github.com/DavideWasTaken/d365fo-cockpit",
+  "repository": "https://github.com/DavideWasTaken/d365fo-cockpit",
+  "license": "MIT",
+  "keywords": [
+    "dynamics-365",
+    "finance-and-operations",
+    "xpp",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex-hooks.json",
+  "mcpServers": {
+    "dynamics-365": {
+      "command": "cmd.exe",
+      "args": [
+        "/d",
+        "/c",
+        "mcp\\node.cmd",
+        "mcp\\server.mjs"
+      ],
+      "cwd": ".",
+      "env_vars": [
+        "D365_ROOT"
+      ],
+      "startup_timeout_sec": 30,
+      "tool_timeout_sec": 660,
+      "tools": {
+        "check_in": {
+          "approval_mode": "prompt"
+        }
+      }
+    }
+  },
+  "interface": {
+    "displayName": "D365FO Cockpit",
+    "shortDescription": "Dynamics 365 F&O development without a VM",
+    "developerName": "DavideWasTaken",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://davidewastaken.github.io/d365fo-cockpit/"
+  }
+}

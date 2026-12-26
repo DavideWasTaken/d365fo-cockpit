@@ -22,7 +22,7 @@ Read the objects you will touch with the X++ tools (`search`, `get_object_info`,
 
 - Make the smallest change that satisfies the checks. Prefer Chain of Command and event handlers.
 - Call `prepare` first, with the object you extend: it returns the existing extensions, the tests that cover it and the `groundingToken` that writing an extension requires.
-- Write with `d365fo_file`, `generate_object` and `labels`. A direct edit works only below the client's `src` folder: call `update_symbol_index` with the `model` after it.
+- Write with `d365fo_file`, `generate_object` and `labels`. A direct edit works only below the client's `src` folder: call `update_symbol_index` with the `model` after it, and never change source with a shell command: only edits are checked and remembered for the build.
 - Choose the model yourself, do not ask: the one that already holds the objects of this feature or extends the same standard object, otherwise the one whose dependencies fit. Give it as `modelName`, because the default is only the last writable model. Say which one you chose.
 - Choose the names yourself too: look at the prefix of the existing objects of that model and follow it. Put every user text in a label.
 - Keep the business rule in a class method that needs no database when you can, and cover it with SysTest methods, including the boundary values.
@@ -43,7 +43,7 @@ Call `build_and_test`. It builds what changed, updates the local database and ru
 This is the main proof of a change: create the records it needs and use it as a user would. Skip it only for logic that no form shows or starts, and say so in the report. Only after step 4 is green. Without a change there is nothing to try: do not create test classes or records just to set up or open a client.
 
 1. Call `dynamics` with `open`. It returns the address. After every new build call it again.
-2. Use Claude in Chrome (`mcp__claude-in-chrome__*` tools), in a new tab. In a terminal session it needs `claude --chrome`. If it is not available, give the user the steps to do by hand, and go on without claiming the result.
+2. Use the browser tools you have, in a new tab: Claude in Chrome (`mcp__claude-in-chrome__*`, in a terminal it needs `claude --chrome`), or the browser of Codex. If there are none, give the user the steps to do by hand, and go on without claiming the result.
 3. If a sign-in page appears, stop and ask the user to sign in. Never type a password, and never accept a consent for them.
 4. Create the records the checks need (see step 6), then go through the checks from step 1 as a user would: open the form, type, press the buttons, read the message, save, reopen the record. Take a screenshot at each result.
 5. If something is wrong, go back to step 3.

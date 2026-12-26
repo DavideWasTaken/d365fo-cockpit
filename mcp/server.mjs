@@ -1,4 +1,4 @@
-// The one MCP server of D365FO Cockpit. Claude Code starts it with each conversation and stops it at the end.
+// The one MCP server of D365FO Cockpit. Claude Code or Codex starts it with each conversation and stops it at the end.
 // It sets up the PC and the clients, and connects the conversation to one client: from then on it passes the
 // X++ tools of that client's own d365fo-mcp server through.
 import fs from 'node:fs';
@@ -48,23 +48,36 @@ function openClient() {
     return open;
 }
 
-async function connect(name) {
+async function startXpp(config, database) {
     const transport = new StdioClientTransport({
         command: process.execPath, args: [d365fo], stderr: 'ignore',
         env: {
-            ...process.env, D365FO_CONFIG: path.join(clientDir(name), 'mcp', 'd365fo-mcp.json'),
+            ...process.env, D365FO_CONFIG: config,
             // axdb_sql: read-only queries on this client's local test database, and on no other.
-            ...(has(name, 'run', 'database-ready') ? {
-                D365FO_SQL_ENABLED: 'true', D365FO_SQL_SERVER: 'localhost', D365FO_SQL_TRUST_CERTIFICATE: 'true',
-                D365FO_SQL_DATABASE: `D365_${name.replace(/\W/g, '_')}`,
-            } : {}),
+            ...(database ? { D365FO_SQL_ENABLED: 'true', D365FO_SQL_SERVER: 'localhost', D365FO_SQL_TRUST_CERTIFICATE: 'true', D365FO_SQL_DATABASE: database } : {}),
         },
     });
     const connection = new Client({ name: 'd365fo-cockpit', version: '1.0.0' });
     await connection.connect(transport);
     const { tools } = await connection.listTools();
+    return { connection, tools: tools.filter((t) => !hidden.has(t.name)) };
+}
+
+// Claude Code follows a tool list that changes during the conversation. Codex reads it once, so it gets the X++ tools
+// from the start: they answer only after open_client.
+async function toolsBeforeOpening() {
+    if (/claude/i.test(server.getClientVersion()?.name ?? '')) return [];
+    try {
+        const { connection, tools } = await startXpp(path.join(root, 'no-client.json'), 'none');
+        await connection.close();
+        return tools;
+    } catch { return []; }
+}
+
+async function connect(name) {
+    const { connection, tools } = await startXpp(path.join(clientDir(name), 'mcp', 'd365fo-mcp.json'), has(name, 'run', 'database-ready') && `D365_${name.replace(/\W/g, '_')}`);
     xpp = connection;
-    xppTools = tools.filter((t) => !hidden.has(t.name));
+    xppTools = tools;
     connection.onclose = () => { if (xpp === connection) xpp = undefined; };
 }
 
@@ -107,6 +120,16 @@ function describe(name) {
         'Rules: look names up with the X++ tools before writing them. Extend Microsoft code, never change it. Never read or copy code of another client.',
         'For any X++ change follow the xpp-change skill: change, build_and_test, browser check when forms are involved, then check_in after the user\'s yes.',
     ].join('\n');
+}
+
+// In Codex a hook cannot ask the user, and Codex can be set to never ask. So a check-in needs a message of the user after
+// the preview: the hook in guard.mjs notes each one. Without approved hooks there is no note, and nothing is sent.
+let previewed;
+function requireAnswer(name) {
+    if (!/codex/i.test(server.getClientVersion()?.name ?? '')) return;
+    const note = path.join(clientDir(name), 'build', 'user-message');
+    const answered = previewed && fs.existsSync(note) && fs.statSync(note).mtimeMs > previewed;
+    if (!answered) throw new Error('Nothing was sent. Show the user the preview and wait for their answer: a check-in needs a message of the user after it. If the user did answer, the hooks of this plugin are not active: ask them to type /hooks and approve them, then start from the preview.');
 }
 
 const markChanged = (name) => { for (const f of ['needs-build', 'needs-test']) fs.writeFileSync(path.join(clientDir(name), 'build', f), ''); };
@@ -340,8 +363,9 @@ const tools = [
         input: { files: list('Every file of this change and nothing else, for example ContosoExt/ContosoExt/AxClass/CreditCheck.xml. Include label files and test classes that belong to it. Leave out after a merge: its files always go together'), workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' }, action: { type: 'string', enum: ['associate', 'resolve'], description: 'Chosen by the user. associate only links the work item. resolve also moves it to the state its process sets for a check-in' }, comment: text('Agreed with the user'), testsNotPassed: flag('Send although the tests did not pass. Only if the user, who was told which tests fail and why, asked for it'), code: text('From the preview, only after the user\'s yes') }, required: ['workItem', 'action', 'comment'],
         run: ({ files, workItem, action, comment, testsNotPassed, code }) => {
             const Client = openClient();
+            if (code) requireAnswer(Client);
             const send = { script: 'check-in', values: { Client, Files: files, WorkItem: workItem, Action: action, Comment: comment, TestsNotPassed: testsNotPassed === true, Code: code } };
-            return startJob('check-in', code ? [send] : [{ script: 'build', values: { Client, Changed: true } }, send]);
+            return startJob('check-in', code ? [send] : [{ script: 'build', values: { Client, Changed: true } }, send, () => { previewed = Date.now(); return ''; }]);
         },
     },
     {
@@ -359,11 +383,11 @@ const definition = (t) => ({
 const server = new Server({ name: 'd365fo-cockpit', version: '1.0.0' }, {
     capabilities: { tools: { listChanged: true } },
     instructions: `Dynamics 365 F&O (X++) development for several clients on this PC. Clients now: ${clientNames().join(', ') || 'none'}.
-When the user names a client and asks for a change, call open_client, then follow the xpp-change skill. To move changes between branches, such as development and UAT, follow the merge-branches skill.
+When the user names a client and asks for a change, call open_client, then follow the xpp-change skill. The X++ tools, such as search, work only after open_client. To move changes between branches, such as development and UAT, follow the merge-branches skill.
 For a new PC, a new Dynamics version or a new client, follow the d365-setup skill and start from status.
 A tool that says "still running" goes on by itself: tell the user and call progress.`,
 });
-server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [...tools.map(definition), ...(open ? xppTools : [])] }));
+server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [...tools.map(definition), ...(open ? xppTools : await toolsBeforeOpening())] }));
 server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) => {
     try {
         const own = tools.find((t) => t.name === params.name);
@@ -375,7 +399,7 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) =
             return { content: [{ type: 'text', text: answer }], ...(failed ? { isError: true } : {}) };
         }
         const name = openClient();
-        if (!xppTools.some((t) => t.name === params.name)) throw new Error(`Unknown tool ${params.name}`);
+        if (!xppTools.some((t) => t.name === params.name)) throw new Error(`${name} has no tool ${params.name}. axdb_sql needs the local test database.`);
         if (!xpp) throw new Error('The X++ tools are being refreshed. Call progress, then try again.');
         if (writers.has(params.name)) markChanged(name);
         return await xpp.callTool(params, undefined, { signal, timeout: 600_000 });

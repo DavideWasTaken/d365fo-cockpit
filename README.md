@@ -4,12 +4,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-14213d" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/Dynamics_365_F%26O-10.0.45_|_10.0.50-14213d" alt="Tried on Dynamics 365 F&O 10.0.45 and 10.0.50">
   <img src="https://img.shields.io/badge/Windows-10_|_11-14213d" alt="Windows 10 or 11">
-  <img src="https://img.shields.io/badge/Claude_Code-plugin-ff7a29" alt="Plugin for Claude Code">
+  <img src="https://img.shields.io/badge/Claude_Code_|_Codex-plugin-ff7a29" alt="Plugin for Claude Code and Codex">
 </p>
 
 <p align="center"><a href="https://davidewastaken.github.io/d365fo-cockpit/">Overview</a> · <a href="#install-it">Install</a> · <a href="docs/how-it-works.md">How it works</a> · <a href="docs/setup.md">Setup by hand</a> · <a href="docs/roadmap.md">Roadmap</a></p>
 
-Name a client and say what you need. Claude changes *that* client's X++, builds it, tests it in Dynamics on your PC, and asks you before anything is checked in.
+Name a client and say what you need, in Claude Code or Codex. The AI changes *that* client's X++, builds it, tests it in Dynamics on your PC, and asks you before anything is checked in.
 
 > For Contoso, block sales orders above the credit limit.
 
@@ -34,7 +34,16 @@ In a terminal:
 claude plugin install d365fo-cockpit --marketplace DavideWasTaken/d365fo-cockpit
 ```
 
-Restart Claude Code, then paste this. It installs what is missing, asks before each step that needs you, and ends with a working fictitious client.
+For Codex:
+
+```powershell
+codex plugin marketplace add DavideWasTaken/d365fo-cockpit
+codex plugin add d365fo-cockpit@d365fo-cockpit
+```
+
+In Codex, also type `/hooks` and approve the hooks of this plugin: they keep clients apart and send unfinished work back. Without them a check-in is refused.
+
+Restart Claude Code or Codex, then paste this. It installs what is missing, asks before each step that needs you, and ends with a working fictitious client.
 
 ```text
 Set up this PC with the d365-setup skill of D365FO Cockpit, so I can build
@@ -70,8 +79,8 @@ Only the files of the change are checked in: anything else you have pending stay
 
 - Windows 10 or 11, about 45 GB free on an SSD for the first version and client, and 16 GB of memory or more. 32 GB for several clients at once
 - Visual Studio Build Tools 2022 with MSBuild, and Team Explorer 2022 for real clients
-- Claude Code 2.1.275 or later and [Git for Windows](https://git-scm.com)
-- [Claude in Chrome](https://claude.com/chrome), to let Claude try changes in the browser. In a terminal, start it with `claude --chrome`
+- Claude Code 2.1.275 or later, or Codex 0.164 or later, and [Git for Windows](https://git-scm.com)
+- To let the AI try changes in the browser: [Claude in Chrome](https://claude.com/chrome), in a terminal with `claude --chrome`. In Codex, its own browser
 - Python 3.8 or later, and .NET SDK 8 or later to add a Dynamics version
 - Access to LCS, to download the Microsoft files with your own account
 - For real clients, the source in Azure DevOps with TFVC, and [their permission](#client-code-and-confidentiality) to keep it on your PC
@@ -83,7 +92,7 @@ The scripts install Node.js, the MCP server, SQL Server Developer and the ODBC d
 
 ```mermaid
 flowchart LR
-    you["You, in Claude Code"] --> mcp["Cockpit MCP server<br/>one client per conversation"]
+    you["You, in Claude Code or Codex"] --> mcp["Cockpit MCP server<br/>one client per conversation"]
     mcp --> A
     mcp --> B
     subgraph A["Client A"]
@@ -96,7 +105,7 @@ flowchart LR
     ms --> B
 ```
 
-The test environment is not a second copy of Dynamics: it links the shared Microsoft programs to one client's build and database. The database starts empty, and Claude creates the data a test needs. That is how two clients can be tested at the same time. More, with the measured times: [docs/how-it-works.md](docs/how-it-works.md).
+The test environment is not a second copy of Dynamics: it links the shared Microsoft programs to one client's build and database. The database starts empty, and the AI creates the data a test needs. That is how two clients can be tested at the same time. More, with the measured times: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Client code and confidentiality
 

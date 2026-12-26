@@ -3,3 +3,4 @@
 *.xml text eol=crlf
 *.label.txt text eol=crlf
 *.ps1 text eol=crlf
+*.cmd text eol=crlf

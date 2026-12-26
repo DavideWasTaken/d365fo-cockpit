@@ -9,13 +9,17 @@ Do only what is missing. Before each installation say what it is, its source and
 
 ## 1. The PC
 
-If the `dynamics-365` MCP tools are not available, Node.js is not installed yet. Run `${CLAUDE_PLUGIN_ROOT}/scripts/install-tools.ps1` with `powershell -NoProfile -ExecutionPolicy Bypass -File`: it installs Node.js (MIT) and [d365fo-mcp](https://github.com/dynamics365ninja/d365fo-mcp-server) (MIT) in `C:\D365\tools`, and nothing in Windows. Then ask the user to restart Claude Code, or to reconnect the server with `/mcp`.
+The files of this plugin are in `${CLAUDE_PLUGIN_ROOT}`. If that is not a folder here, it is the folder two levels above this one.
+
+If the `dynamics-365` MCP tools are not available, Node.js is not installed yet. Run `${CLAUDE_PLUGIN_ROOT}/scripts/install-tools.ps1` with `powershell -NoProfile -ExecutionPolicy Bypass -File`: it installs Node.js (MIT) and [d365fo-mcp](https://github.com/dynamics365ninja/d365fo-mcp-server) (MIT) in `C:\D365\tools`, and nothing in Windows. Then ask the user to restart Claude Code or Codex.
+
+In Codex the checks around edits start only after the user approves them: ask the user to type `/hooks` once, and again after an update of the plugin.
 
 Then call `status`, fix one missing item, and call it again.
 
 | Missing | How to fix it |
 |---|---|
-| Git, Claude Code, Python, .NET SDK, MSBuild | `winget install --exact --id` with `Git.Git`, `Anthropic.ClaudeCode`, `Python.Python.3.13`, `Microsoft.DotNet.SDK.8`, `Microsoft.VisualStudio.2022.BuildTools`. Restart Claude Code afterwards, so it sees them |
+| Git, Python, .NET SDK, MSBuild | `winget install --exact --id` with `Git.Git`, `Python.Python.3.13`, `Microsoft.DotNet.SDK.8`, `Microsoft.VisualStudio.2022.BuildTools`. Restart Claude Code or Codex afterwards, so it sees them |
 | TF.exe | Only for real clients: Visual Studio Team Explorer 2022, `https://aka.ms/vs/17/release/vs_TeamExplorer.exe` |
 | SQL Server and ODBC driver, test runner setting | `install_sql`, only after the user has read and accepted the licenses |
 | A Dynamics version | The user downloads the files from LCS: `add_client` lists them when the version is missing. Then `add_version` with that folder |

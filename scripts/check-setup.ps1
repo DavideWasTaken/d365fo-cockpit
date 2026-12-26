@@ -21,7 +21,7 @@ Show-Check 'TF.exe, for real clients' (& $found 'Microsoft.VisualStudio.TeamExpl
 Show-Check 'Python' (Test-Command python) 'install Python 3.8 or later'
 # Used once per Dynamics version, to build the MCP bridge. "dotnet" alone may be the runtime without the SDK.
 Show-Check '.NET SDK, to add a version' ($bridges -or ((Test-Command dotnet) -and [bool](dotnet --list-sdks))) 'install .NET SDK 8 or later'
-Show-Check 'Claude Code' (Test-Command claude) 'install Claude Code'
+Show-Check 'Claude Code or Codex' ((Test-Command claude) -or (Test-Command codex)) 'install Claude Code or Codex'
 Show-Check 'Node.js and MCP server' ((Test-Path "$root\tools\node24\node.exe") -and (Test-Path "$root\tools\mcp\node_modules\d365fo-mcp\dist\index.js")) 'install-tools.ps1'
 Show-Check 'SQL Server and ODBC driver, for tests' ((Get-Service MSSQLSERVER -ErrorAction SilentlyContinue) -and (Get-OdbcDriver -Name 'ODBC Driver 17 for SQL Server' -Platform '64-bit' -ErrorAction SilentlyContinue)) 'install-sql.ps1 -AcceptLicenses'
 Show-Check 'Dynamics test runner setting' ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Dynamics\AX\Development' -ErrorAction SilentlyContinue).CompatibilityMode -eq '1') 'install-sql.ps1 -AcceptLicenses'

@@ -22,7 +22,7 @@ The plugin has three parts, so a request in plain words becomes a checked change
 |---|---|
 | MCP server [`dynamics-365`](../mcp/server.mjs) | Sets up the PC and the clients, builds, tests, opens Dynamics, talks to Azure DevOps. Once a client is open, it adds the X++ tools of [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) for that client only |
 | Skills [`xpp-change`](../skills/xpp-change/SKILL.md), [`merge-branches`](../skills/merge-branches/SKILL.md) and [`d365-setup`](../skills/d365-setup/SKILL.md) | The method, loaded when it is needed |
-| [Hooks](../hooks/guard.mjs) | Send Claude back, once, if it tries to finish with a change that was not built and tested. Refuse edits to Microsoft files, read-only packages and other clients. Ask a person before a check-in. When you let Claude Code accept edits, that covers the source of the open client too |
+| [Hooks](../hooks/guard.mjs) | Send the AI back, once, if it tries to finish with a change that was not built and tested. Refuse edits to Microsoft files, read-only packages and other clients. Ask a person before a check-in: Claude Code shows a question, in Codex the check-in needs a message of yours after the preview. When you let Claude Code accept edits, that covers the source of the open client too |
 
 ```mermaid
 flowchart LR
@@ -51,6 +51,7 @@ Measured with [fictitious clients](../examples), two of which own a package with
 | Changes through MCP | A business rule was changed in one client, built, and the other client's files stayed untouched |
 | Agent loop | Two Claude Code sessions at once. One built a new rule and its tests, extending a read-only package instead of changing it. The other read two real compiler errors, fixed them and built again |
 | From one sentence to tested code | "Lower the limit for medium-risk customers to 5000": in 2 minutes Claude Code found the rule, changed it, added the boundary tests, built and passed all 6 tests |
+| The same in Codex | "Raise the maximum order line amount for medium-risk customers by 500": in 4 minutes Codex wrote the test, saw it fail, changed the rule, built and passed all 7 tests. It was refused another client's files, Microsoft's files and a check-in without an answer |
 | Indexing | Standard once per version, about 11 minutes. Then under a minute per client |
 | Local database | A copy of Microsoft's empty database, synchronized with the client's code in about 7 minutes, once per client. Two clients can be prepared at the same time |
 | X++ tests | SysTest classes run in about 25 seconds, including one that saves and reads a custom field. No browser, no sign-in |

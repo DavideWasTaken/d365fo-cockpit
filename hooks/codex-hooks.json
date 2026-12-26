@@ -1,0 +1,50 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cmd.exe /d /c \"%PLUGIN_ROOT%\\mcp\\node.cmd\" hooks\\guard.mjs",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch|mcp__.*open_client",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cmd.exe /d /c \"%PLUGIN_ROOT%\\mcp\\node.cmd\" hooks\\guard.mjs",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cmd.exe /d /c \"%PLUGIN_ROOT%\\mcp\\node.cmd\" hooks\\guard.mjs",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cmd.exe /d /c \"%PLUGIN_ROOT%\\mcp\\node.cmd\" hooks\\guard.mjs",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

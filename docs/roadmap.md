@@ -9,6 +9,7 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 | Feature | What it does | Tried on |
 |---|---|---|
 | One plugin for Claude Code | Setup, clients, changes, tests and check-in from a conversation, which stays on one client | Real client |
+| The same plugin for Codex | Same tools, method and rules, from the same repository | Fictitious client |
 | Client setup | Client, sign-in, branch, packages in dependency order, database, tests and index, guided by Claude | Real client |
 | Azure DevOps sign-in | Microsoft's own window, once per client. No password or token to handle | Real client |
 | Get latest | One organization, account and workspace per client, with a preview | Real client |
@@ -86,6 +87,7 @@ Knowing which version each environment runs, making the deployable package and a
 - Reading from dev.azure.com was tried with a real organization. Check-ins and merges were tried only on a real Azure DevOps Server with TFVC.
 - New Azure DevOps organizations have the creation of TFVC repositories turned off: Organization settings, Repositories. Existing repositories are not affected.
 - Asking a person before a check-in depends on Claude Code's hooks. Tried without a person present: the check-in was stopped in the default mode and in the one that skips permissions.
+- In Codex the hooks work only after the user approves them with `/hooks`, and again after an update of the plugin. A check-in there needs a message of the user after the preview, and without the hooks it is refused. The refusals were tried in Codex, the sending only with a stand-in for Azure DevOps. The browser check was not tried in Codex.
 - In the browser, saving a customer shows a standard message about the `DunsNumberRecId` field. The cause was not investigated, and it did not stop the custom rule from running.
 - File storage is not simulated, so uploads, exports and Office documents may fail in the browser.
 - Clients on two Dynamics versions share the PC. Their sites were not opened at the same moment.
@@ -98,7 +100,7 @@ Knowing which version each environment runs, making the deployable package and a
 |---|---|---|
 | Interface | One MCP server over plain scripts, which also work by hand. No app | An app would only add buttons over the same scripts |
 | Microsoft files | One copy per exact version, shared and never edited | Clients on the same version need the same files. Clients on different versions must not share them |
-| AI assistant | Connected through MCP, not embedded | Claude Code and Claude Desktop already provide the chat |
+| AI assistant | Connected through MCP, not embedded | Claude Code and Codex already provide the chat |
 | Test environment | Dynamics programs run directly on Windows, one database per client | A container would need the same settings, certificate and sign-in, plus Windows containers |
 | Web site | IIS Express, one address per client, own database login | No server to install, and running the tests does not disconnect it |
 | Sign-in | One Entra application in the developer's own company | Dynamics accepts only Entra sign-in. Nothing is created in a client's directory |

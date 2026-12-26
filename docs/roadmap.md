@@ -20,7 +20,7 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 | Branch merges | Changesets or a work item from one branch to another, built and tested before the check-in | Fictitious clients |
 | Exact "where is it used" | Every use of an object in code and metadata, from Microsoft's own compiler. Optional: without it the search is by name | Fictitious client, with 68 of the 154 standard packages |
 | Several clients open in Chrome | One site, sign-in and database per client, at the same time | Real client |
-| [Dynamics version updates](#dynamics-version-updates) | A client's code on a new Microsoft version, first in a copy, then for good. The old version can be removed from one client or from all | From 10.0.45 to 10.0.50: real client in the copy, fictitious clients for good |
+| [Dynamics version updates](#dynamics-version-updates) | A client's code on a new Microsoft version, first in a copy, then for good. The old version can be removed from one client or from all | Real client |
 
 ## Next
 

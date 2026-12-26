@@ -54,7 +54,7 @@ A client works with its development branch alone. Who also does the merges adds 
 A new Microsoft version is tried on a copy of the client, before anyone updates its environments.
 
 1. The user downloads the files of the new version from Lifecycle Services, once for all clients.
-2. `try_version` copies the client to, for example, `Contoso-10-0-49`: same code, new version, its own local database, no link to Azure DevOps.
+2. `try_version` appends the target version to the client's name and creates a copy with the same code, its own local database and no link to Azure DevOps.
 3. The copy is built and its database synchronized. That lists what breaks, the best practice warnings that the new version adds, and the client's extensions of standard forms that Microsoft retired: they still compile, but the menu opens another form. An update can stay compatible at runtime and still [stop custom code from compiling](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide).
 4. Claude fixes the client's own code in the copy and tries it in Chrome. Third-party packages need the vendor's version.
 5. When the client is really updated, `apply` moves it to the new version. The fixes become pending changes, and the check-in stays the user's decision. The local database starts empty again.
@@ -91,7 +91,7 @@ Knowing which version each environment runs, making the deployable package and a
 - In the browser, saving a customer shows a standard message about the `DunsNumberRecId` field. The cause was not investigated, and it did not stop the custom rule from running.
 - File storage is not simulated, so uploads, exports and Office documents may fail in the browser.
 - Clients on two Dynamics versions share the PC. Their sites were not opened at the same moment.
-- Right after a release, Microsoft's empty database of that version is not published yet. The one of 10.0.48 worked for 10.0.50.
+- Microsoft sometimes publishes the empty database after the release. In our tests, the latest available earlier database worked after synchronization.
 - The MCP reference check accepted an invented field name in one test. The build remains the real proof.
 
 ## Design decisions

@@ -11,28 +11,30 @@ Run the commands in PowerShell, from the repository folder. At any point, `.\scr
 .\scripts\install-sql.ps1 -AcceptLicenses
 ```
 
-**2. Add a Dynamics version, once.** Download these files from LCS, Shared asset library, into one folder:
+**2. Add a Dynamics version, once.** Match the exact release used by the client's build. Download the following files from the LCS Shared asset library into one folder. Keep the same PowerShell session for the steps that reuse `$version`.
 
 | Files | Used for |
 |---|---|
 | Five NuGet packages: `Platform.CompilerPackage`, `Platform.DevALM.BuildXpp`, and `Application1`, `Application2`, `ApplicationSuite` (each `.DevALM.BuildXpp`) | Building |
 | Application package, `FinanceAndOperations_*_Application.zip` | Standard X++ source, and the programs that run Dynamics |
-| `Microsoft Dynamics 365 Finance + Operations (on-premises), Version 10.0.45 Empty Data.zip`, asset type **Model** | Every test database starts as a copy of it: license, configuration and roles, no business data. Microsoft publishes it later than the rest: if the one of your version is not there yet, take the latest earlier one |
+| `Microsoft Dynamics 365 Finance + Operations (on-premises), Version <version> Empty Data.zip`, asset type **Model** | Each test database starts with the license, configuration and roles, without business data. If Microsoft has yet to publish the matching database, use the latest earlier one |
 
 ```powershell
-.\scripts\add-version.ps1 -Version 10.0.45 -From D:\Downloads\10.0.45
+$version = Read-Host 'Dynamics release number'
+$folder = Read-Host 'Folder containing the downloaded files'
+.\scripts\add-version.ps1 -Version $version -From $folder
 ```
 
-Optional, for an exact "where is it used": one to two hours in the background, about 12 GB of free memory. It can be interrupted and run again.
+For exact "where is it used" results, build the compiler's cross-reference index once per release. This takes one to two hours in the background and about 12 GB of free memory. You can interrupt it and resume later. Until it finishes, name-based searches can miss callers or include unrelated methods. If a client was prepared before the index finished, run `prepare-client.ps1` again to include its references.
 
 ```powershell
-.\scripts\prepare-references.ps1 -Version 10.0.45
+.\scripts\prepare-references.ps1 -Version $version
 ```
 
 **3. Try it with a fictitious client.** [DemoA](../examples) needs no server.
 
 ```powershell
-.\scripts\new-client.ps1 -Name DemoA -Version 10.0.45 -Packages DemoBase,DemoExt
+.\scripts\new-client.ps1 -Name DemoA -Version $version -Packages DemoBase,DemoExt
 Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurse
 .\scripts\prepare-client.ps1 -Client DemoA
 ```
@@ -42,7 +44,7 @@ Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurs
 **4. Add a real client**, once it is authorized. Third-party packages are built too, but nobody can change them from here.
 
 ```powershell
-.\scripts\new-client.ps1 -Name Contoso -Version 10.0.45 -Collection https://dev.azure.com/contoso
+.\scripts\new-client.ps1 -Name Contoso -Version $version -Collection https://dev.azure.com/contoso
 .\scripts\sign-in.ps1 -Client Contoso
 .\scripts\browse-source.ps1 -Client Contoso -Path '$/ERP'
 .\scripts\get-latest.ps1 -Client Contoso -Branch '$/ERP/Trunk/Main' -Preview
@@ -94,17 +96,27 @@ The database starts empty, so a form may ask for basic data, such as a currency,
 
 ## Update a client to a new Dynamics version
 
-Add the new version as in step 2, then:
+Repeat step 2 for the new version. Use the resulting `$version` to try the update on a copy of the client. The copy shares the original client's browser address, so open only one at a time.
 
 ```powershell
-.\scripts\try-version.ps1 -Client Contoso -Version 10.0.50
-.\scripts\prepare-client.ps1 -Client Contoso-10-0-50
-.\scripts\try-version.ps1 -Client Contoso -Version 10.0.50 -Apply
-.\scripts\prepare-client.ps1 -Client Contoso
-.\scripts\try-version.ps1 -Client Contoso -Version 10.0.50 -Remove
-.\scripts\remove-version.ps1 -Version 10.0.45
+.\scripts\try-version.ps1 -Client Contoso -Version $version
+$copy = "Contoso-$($version.Replace('.', '-'))"
+.\scripts\prepare-client.ps1 -Client $copy
 ```
 
-The first two lines make a copy and show what breaks: fix it there. `-Apply` moves the client, with the fixes. The local database starts empty again. The copy uses its client's address in the browser, so only one of the two is open at a time.
+Fix any build or test failures in the copy. When the client moves to the new release, apply the fixes and rebuild its local database from an empty copy.
+
+```powershell
+.\scripts\try-version.ps1 -Client Contoso -Version $version -Apply
+.\scripts\prepare-client.ps1 -Client Contoso
+```
+
+Once you are done with the trial, remove its copy. You can also remove the old version if no client needs it.
+
+```powershell
+.\scripts\try-version.ps1 -Client Contoso -Version $version -Remove
+$oldVersion = Read-Host 'Old Dynamics release number to remove'
+.\scripts\remove-version.ps1 -Version $oldVersion
+```
 
 `remove-version.ps1` refuses while a client uses the version. `-Client Contoso` removes it from one client only, and `-AllClients` from all of them. The source is never touched.

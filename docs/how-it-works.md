@@ -46,7 +46,7 @@ The check-in is always the user's decision. The first call shows files, work ite
 
 ## Measured results
 
-Measured with [fictitious clients](../examples), two of which own a package with the same name and different code. Setup, get latest, build, database, index and the browser also ran on a real client. Most times were taken on 10.0.45, and 10.0.50 gave similar ones.
+We measured these times across several Dynamics releases with [fictitious clients](../examples). Two clients have a package with the same name and different code. We also verified setup, source download, build, database synchronization, indexing and browser access on a real client.
 
 | Feature | Result |
 |---|---|

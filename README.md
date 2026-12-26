@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-14213d" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/Dynamics_365_F%26O-10.0.45_|_10.0.50-14213d" alt="Tried on Dynamics 365 F&O 10.0.45 and 10.0.50">
+  <img src="https://img.shields.io/badge/Dynamics_365_F%26O-X%2B%2B-14213d" alt="Dynamics 365 F&amp;O · X++">
   <img src="https://img.shields.io/badge/Windows-10_|_11-14213d" alt="Windows 10 or 11">
   <img src="https://img.shields.io/badge/Claude_Code_|_Codex-plugin-ff7a29" alt="Plugin for Claude Code and Codex">
 </p>
@@ -67,11 +67,11 @@ What stays with you: downloading Microsoft's files from LCS, accepting licenses,
 
 Say it in your own words, in any conversation:
 
-> Add Contoso as a new client, Dynamics 10.0.50, on dev.azure.com/contoso.
+> Add Contoso from dev.azure.com/contoso. Use the Dynamics version from its latest successful build.
 
 > Get the latest source of Contoso and tell me what changed.
 
-> Try Contoso on 10.0.50 and tell me what breaks.
+> Try the next Dynamics release on a copy of Contoso and tell me what breaks.
 
 Only the files of the change are checked in: anything else you have pending stays on the PC. For two clients, open two conversations.
 

@@ -1,4 +1,4 @@
-# Prepares everything a client needs, in order: build, runtime folder, database, MCP index, tests. Safe to run again.
+# Prepares everything a client needs, in order: build, runtime folder, database, MCP index, exact references, tests. Safe to run again.
 #   .\prepare-client.ps1 -Client Contoso
 param([Parameter(Mandatory)][string]$Client)
 $ErrorActionPreference = 'Stop'
@@ -16,5 +16,6 @@ if ($runtime) {
     Invoke-Step 'sync-database.ps1' '-Changed'
 } else { Write-Host "$Client : version $($cfg.version) has no runtime, so no local database and no tests" }
 Invoke-Step 'prepare-mcp.ps1'
+Invoke-Step 'prepare-references.ps1'
 if ($runtime) { Invoke-Step 'run-tests.ps1' }   # last, so a failing test does not leave the client without its index
 Write-Host "$Client : ready"

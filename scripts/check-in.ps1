@@ -9,6 +9,7 @@ param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Comment,
     [string[]]$Files,   # full paths, or paths under Metadata. The files of a merge are always all included
     [ValidateSet('Associate', 'Resolve')][string]$Action = 'Associate',
+    [switch]$TestsNotPassed,   # only when the user, told that the tests did not pass, wants to send the change anyway
     [string]$Code
 )
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,7 @@ Connect-Tfvc
 if (Test-Path "$clientDir\build\needs-build") { throw "$Client has changes without a green build. Run build.ps1 -Client $Client -Changed first." }
 $tests = if (-not (Test-Path "$clientDir\run\database-ready")) { 'NOT RUN: this client has no local database' }
     elseif (Test-Path "$clientDir\build\needs-test") { 'NOT PASSED since the last change' } else { Get-Content "$clientDir\build\tests.txt" -ErrorAction SilentlyContinue }
+if ($tests -like 'NOT PASSED*' -and -not $TestsNotPassed) { throw "The tests of $Client did not pass since the last change. Run run-tests.ps1 -Client $Client first. Nothing was sent." }
 $item = Invoke-Api "wit/workitems/$($WorkItem)?api-version=7.1"
 $state = $item.fields.'System.State'
 $newState = if ($Action -eq 'Resolve') { (Invoke-Api "wit/workitemtransitions?ids=$WorkItem&action=checkin&api-version=7.1" -Organization).value[0].stateOnTransition }
@@ -50,7 +52,7 @@ try {
 
     $lines = @($changes | Sort-Object { $_.item } | ForEach-Object { "$($_.chg)  $($_.item)" })
     $contents = $changes | Sort-Object { $_.item } | ForEach-Object { if ($_.local -and (Test-Path -LiteralPath $_.local -PathType Leaf)) { (Get-FileHash -LiteralPath $_.local).Hash } }
-    $bytes = [Text.Encoding]::UTF8.GetBytes((@($Client, $WorkItem, $Action, $newState, $Comment) + $lines + $contents) -join "`n")
+    $bytes = [Text.Encoding]::UTF8.GetBytes((@($Client, $WorkItem, $Action, $newState, $Comment, $tests) + $lines + $contents) -join "`n")
     $expected = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '').Substring(0, 8)
 
     Write-Host "$Client : $($cfg.tfvc.collection) $($cfg.tfvc.branch)"

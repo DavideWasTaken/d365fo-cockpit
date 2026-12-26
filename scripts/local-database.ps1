@@ -5,7 +5,7 @@
 # -New starts again from Microsoft's empty database of the client's version. It holds what an empty Dynamics needs to
 # run (license, configuration, "dat" company, roles), which a synchronization alone does not write.
 # -Site uses a second login, so that running the tests does not disconnect the client's web site.
-function Open-ClientDatabase([string]$Client, [string]$Version, [switch]$New, [switch]$Site) {
+function Start-SqlServer {
     $service = Get-Service MSSQLSERVER -ErrorAction SilentlyContinue
     if (-not $service) { throw 'SQL Server is not installed. Run install-sql.ps1.' }
     if ($service.Status -ne 'Running') {
@@ -13,6 +13,23 @@ function Open-ClientDatabase([string]$Client, [string]$Version, [switch]$New, [s
         Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -Command Start-Service MSSQLSERVER'
         $service.WaitForStatus('Running', '00:01:00')
     }
+}
+
+function Remove-ClientDatabase([string]$Client) {
+    Start-SqlServer
+    $name = "D365_$($Client -replace '\W', '_')"
+    $sql = New-Object Data.SqlClient.SqlConnection 'Data Source=localhost;Initial Catalog=master;Integrated Security=True'
+    $sql.Open()
+    try {
+        $c = $sql.CreateCommand()
+        $c.CommandText = "IF DB_ID('$name') IS NOT NULL BEGIN ALTER DATABASE [$name] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$name] END;
+            IF SUSER_ID('$name') IS NOT NULL DROP LOGIN [$name]; IF SUSER_ID('${name}_site') IS NOT NULL DROP LOGIN [${name}_site]"
+        [void]$c.ExecuteNonQuery()
+    } finally { $sql.Dispose() }
+}
+
+function Open-ClientDatabase([string]$Client, [string]$Version, [switch]$New, [switch]$Site) {
+    Start-SqlServer
     $name = "D365_$($Client -replace '\W', '_')"
     $login = if ($Site) { "${name}_site" } else { $name }
     $bytes = New-Object byte[] 24

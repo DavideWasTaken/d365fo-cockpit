@@ -41,6 +41,7 @@ foreach ($v in $versions) {
     Show-Check 'web site, for the browser' (Test-Path "$($v.FullName)\webroot-complete") $fix
     Show-Check 'empty database, for tests' (Test-Path "$($v.FullName)\empty-database\*.bak") $fix
     Show-Check 'MCP bridge' (Test-Path "$root\tools\bridge-$($v.Name)\D365MetadataBridge.exe") "build-bridge.ps1 -Version $($v.Name)"
+    Show-Check 'exact references, for where-is-it-used' (Test-Path "$($v.FullName)\references.db") "prepare-references.ps1 -Version $($v.Name)" -Optional
 }
 foreach ($file in Get-ChildItem "$root\clients\*\client.json" -ErrorAction SilentlyContinue) {
     $c = Get-Content $file -Raw | ConvertFrom-Json
@@ -51,6 +52,7 @@ foreach ($file in Get-ChildItem "$root\clients\*\client.json" -ErrorAction Silen
     Show-Check 'build' ($c.packages -and (-not (Test-Path "$d\build\needs-build")) -and -not ($c.packages | Where-Object { -not (Test-Path "$d\build\projects\$_\good-build.txt") })) "build.ps1 -Client $($c.name) -Changed"
     Show-Check 'database, for tests' (Test-Path "$d\run\database-ready") $fix
     Show-Check 'X++ index' (Test-Path "$d\mcp\data\xpp-metadata.db") $fix
+    if (Test-Path "$root\versions\$($c.version)\references.db") { Show-Check 'exact references' (Test-Path "$d\mcp\data\references.db") $fix -Optional }
     if (-not $c.tfvc.branch) { Write-Host '  note    no Azure DevOps branch: get latest, tasks and check-in are off' }
 }
 if (-not (Test-Path "$root\clients\*\client.json")) { Write-Host 'No clients yet: new-client.ps1' }

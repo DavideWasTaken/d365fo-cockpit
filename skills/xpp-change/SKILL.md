@@ -16,11 +16,12 @@ The tools come from the `dynamics-365` MCP server. Work through the steps in ord
 
 ## 2. Look up
 
-Read the objects you will touch with the X++ tools (`search`, `get_object_info`, `find_references`, `extension_info`): exact signatures, existing extensions of the same method, existing labels. If another extension already wraps the method, make sure both still work together.
+Read the objects you will touch with the X++ tools (`search`, `get_object_info`, `find_references`, `extension_info`): exact signatures, existing extensions of the same method, existing labels. Before you change something that exists, read all its uses with `find_references`: they are what the change can break. Before you write something new, `search` the client's own models for a class, method or label that already does it, and reuse it. If another extension already wraps the method, make sure both still work together.
 
 ## 3. Change
 
 - Make the smallest change that satisfies the checks. Prefer Chain of Command and event handlers.
+- Call `prepare` first, with the object you extend: it returns the existing extensions, the tests that cover it and the `groundingToken` that writing an extension requires.
 - Write with `d365fo_file`, `generate_object` and `labels`. A direct edit works only below the client's `src` folder: call `update_symbol_index` with the `model` after it.
 - Choose the model yourself, do not ask: the one that already holds the objects of this feature or extends the same standard object, otherwise the one whose dependencies fit. Give it as `modelName`, because the default is only the last writable model. Say which one you chose.
 - Choose the names yourself too: look at the prefix of the existing objects of that model and follow it. Put every user text in a label.
@@ -53,7 +54,7 @@ A missing currency, group or similar on the empty database is setup, not a defec
 
 ## 6. Test data
 
-Each client has one local database, for SysTest and for the browser. It holds no client data, and nobody cleans it. So every try creates its own records, with new codes, for example `T` and the time (`T1542`), and never relies on records left by an earlier one. Never copy real customer data into it.
+Each client has one local database, for SysTest and for the browser. It holds no client data, and nobody cleans it. So every try creates its own records, with new codes, for example `T` and the time (`T1542`), and never relies on records left by an earlier one. Create them through the forms or X++. `axdb_sql` only reads: use it to check what the code really saved. Never copy real customer data into it.
 
 ## When to stop
 
@@ -79,7 +80,7 @@ Never say something is tested when it was only built.
 Only for clients linked to Azure DevOps. Never start it by yourself, and never pick for the user.
 
 1. Call `work_items`, with `search` if the user named a topic. Then ask three things in one message: which work item, whether to associate it (only the link) or resolve it (it also changes state, for example to Closed), and which comment. Propose the work item that fits best, if there is one, and a comment of one line that says what changes for the business.
-2. Call `check_in` with the answers, without `code`. In `files` put every file of this change and nothing else, labels and test classes included. It sends nothing. If it lists files that are NOT included, tell the user: they stay pending, and the build and the tests ran with them too. If one of them belongs to this change, add it and call again.
+2. Call `check_in` with the answers, without `code`. In `files` put every file of this change and nothing else, labels and test classes included. It sends nothing. If it lists files that are NOT included, tell the user: they stay pending, and the build and the tests ran with them too. It refuses when the tests did not pass: go back to the code. If they cannot pass here, for example because they need the client's data, say which ones and why, and use `testsNotPassed` only if the user asks to send it anyway. If one of them belongs to this change, add it and call again.
 3. Read `check-in.diff`, whose path is in the answer, then show the user this summary, written from the differences and not from memory:
    - one line per file: its name, new, changed or deleted, and what changes in it in plain words
    - the work item, what happens to its state, the comment and the test result

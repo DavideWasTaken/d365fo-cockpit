@@ -1,5 +1,5 @@
 // Claude Code calls this around file edits, check-ins and the end of a turn. It keeps a conversation on one client,
-// protects Microsoft files and read-only packages, and does not let a change end without a build and its tests.
+// protects Microsoft files and read-only packages from edits, and does not let a change end without a build and its tests.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -10,8 +10,10 @@ const sessions = path.join(root, 'tools', 'cockpit-sessions');
 const session = path.join(sessions, String(input.session_id).replace(/[^\w-]/g, ''));
 const answer = (o) => { console.log(JSON.stringify(o)); process.exit(0); };
 const decide = (permissionDecision, permissionDecisionReason) => answer({ hookSpecificOutput: { hookEventName: event, permissionDecision, permissionDecisionReason } });
-const openClient = () => { try { return fs.readFileSync(session, 'utf8'); } catch { return undefined; } };
 const file = (client, ...parts) => path.join(root, 'clients', client, ...parts);
+const openClient = () => {
+    try { const client = fs.readFileSync(session, 'utf8'); return fs.existsSync(file(client, 'client.json')) ? client : undefined; } catch { return undefined; }
+};
 const readClient = (client) => JSON.parse(fs.readFileSync(file(client, 'client.json'), 'utf8').replace(/^\uFEFF/, ''));
 const family = (client) => readClient(client).branchOf ?? client;   // Contoso and its branch Contoso-UAT belong together
 
@@ -30,6 +32,16 @@ if (event === 'PostToolUse' && tool.endsWith('__open_client')) {
     if (fs.existsSync(file(client, 'build', 'needs-build')) || untested) {
         answer({ decision: 'block', reason: `The source of ${client} changed and has no green build with passed tests yet. Call build_and_test and follow the xpp-change skill. If you are stopping on purpose, tell the user what is missing.` });
     }
+} else if (event === 'PreToolUse' && !/^(Edit|Write)$/.test(tool)) {
+    // Commands, searches and reads: whatever names the folder of another client is refused. This stops mistakes. It is not
+    // a sandbox: a command can still build a path in ways that are not seen here.
+    const current = openClient();
+    if (!current) process.exit(0);
+    const text = Object.values(args).filter((v) => typeof v === 'string').join('\n').replace(/[\\/]+/g, '/').toLowerCase();
+    const names = (n) => new RegExp(`(^|[^\\w-])clients/${n.toLowerCase()}(?![\\w-])`).test(text);
+    const other = fs.readdirSync(path.join(root, 'clients')).find((n) => names(n) && family(n) !== family(current));
+    if (other) decide('deny', `This conversation works on ${current}. ${other} needs its own conversation: its code must not be read or changed from here.`);
+    if (new RegExp(`${path.basename(root).toLowerCase()}/clients/?($|["'\\s*?{])`, 'm').test(text)) decide('deny', `This conversation works on ${current}. Use ${file(current)} instead of the folder of every client.`);
 } else if (args.file_path) {
     const [area, client, ...rest] = path.relative(root, path.resolve(input.cwd ?? '.', args.file_path)).split(path.sep);
     if (area === 'versions' && event === 'PreToolUse') decide('deny', 'Microsoft files are shared by every client and never change. Extend them from a client package.');

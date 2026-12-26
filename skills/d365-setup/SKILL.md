@@ -19,6 +19,7 @@ Then call `status`, fix one missing item, and call it again.
 | TF.exe | Only for real clients: Visual Studio Team Explorer 2022, `https://aka.ms/vs/17/release/vs_TeamExplorer.exe` |
 | SQL Server and ODBC driver, test runner setting | `install_sql`, only after the user has read and accepted the licenses |
 | A Dynamics version | The user downloads the files from LCS: `add_client` lists them when the version is missing. Then `add_version` with that folder |
+| Exact references | `prepare_references`, once per version. It takes one to two hours in the background and 12 GB of free memory. If the client is about to move to another version, do it for that one. Work can start without it, but "where is it used" is then a search by name |
 | IIS Express, sign-in settings | See "Dynamics in the browser" below |
 
 To prove a new PC works, add the fictitious client DemoA: `add_client` with packages `DemoBase` and `DemoExt`, copy `${CLAUDE_PLUGIN_ROOT}/examples/DemoA/Metadata` into the client's `src\Metadata`, then `prepare_client`. It is proven when all its tests pass.
@@ -48,3 +49,13 @@ Ask in one message for what is missing: the name, the exact Dynamics version, th
 ## 4. Update a client
 
 `get_latest` with `preview`, show it, then without it, then `prepare_client`. If conflicts are reported, show them and stop: the user resolves them.
+
+## 5. A new Dynamics version
+
+Before a client is updated, try its code on the new version. Ask which version production will run: it is in Lifecycle Services, and only the user looks there.
+
+1. `add_version`, if that version is not on this PC, and `prepare_references` for it.
+2. `try_version` with `try`. It makes a copy of the client on this PC and prepares it. Report what breaks: compiler errors, new best practice warnings, database errors.
+3. `open_client` on the copy, and fix it with the `xpp-change` skill. Prefer code that builds on both versions. A third-party package that fails needs the vendor's version: tell the user which one.
+4. `try_version` with `apply` only when the user says that the client was updated. Tell them first that the local database starts empty again. Then `prepare_client`, and the check-in of the fixes as usual.
+5. `try_version` with `remove` deletes the copy and its local database. Ask first.

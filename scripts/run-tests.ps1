@@ -2,7 +2,7 @@
 #   .\run-tests.ps1 -Client Contoso                        the test classes of the change in progress
 #   .\run-tests.ps1 -Client Contoso -Tests MyRuleTest
 # The tests that were already in a client's Azure DevOps are never run: they expect its data, and may call its external systems.
-# A client without Azure DevOps runs every class extending SysTestCase.
+# A client without Azure DevOps runs every class extending SysTestCase. A trial copy runs those that differ from its client.
 param([Parameter(Mandatory)][string]$Client, [string[]]$Tests)
 $testStart = Get-Date
 $ErrorActionPreference = 'Stop'
@@ -26,6 +26,12 @@ if ($Tests) { $Tests = @($Tests -split ',') } else {
         Push-Location "$clientDir\src"
         try { Invoke-Tf (@('status') + @($maps.Values) + @('/recursive', '/format:detailed')) -Allowed 0, 1 } finally { Pop-Location }
         $changed = @($tfOutput | Where-Object { $_ -match '^\$/.+/AxClass/([^/;]+)\.xml' } | ForEach-Object { $Matches[1] })   # new files too
+        $Tests = @($Tests | Where-Object { $changed -contains $_ })
+    }
+    if ($Tests -and $cfg.trialOf) {
+        $base = Get-Content "$clientDir\trial.json" -Raw | ConvertFrom-Json
+        $changed = @(foreach ($p in $cfg.packages) { Get-ChildItem "$clientDir\src\Metadata\$p\*\AxClass\*.xml" | Where-Object { $Tests -contains $_.BaseName -and
+            $base.($_.FullName.Substring("$clientDir\src\Metadata\".Length)) -ne (Get-FileHash -LiteralPath $_.FullName).Hash } | ForEach-Object BaseName })
         $Tests = @($Tests | Where-Object { $changed -contains $_ })
     }
     $summary = "$clientDir\build\tests.txt"   # for the check-in

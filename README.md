@@ -2,7 +2,7 @@
 
 **Work on several Dynamics 365 Finance & Operations clients from one Windows PC, with no development VM.**
 
-The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build and its own test environment. One plugin for [Claude Code](https://claude.com/claude-code) connects them: name a client and say what you need, from any folder, and Claude changes, builds and tests *that* client's code, and never mixes two clients.
+The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build and its own test environment. One plugin for [Claude Code](https://claude.com/claude-code) connects them: name a client and say what you need, from any folder, and Claude changes, builds and tests *that* client's code.
 
 > [!NOTE]
 > Early stage. Build, MCP, local database, X++ tests, Dynamics in the browser and Azure DevOps (TFVC) work on 10.0.45. The [roadmap](docs/roadmap.md) lists every feature, where it was tried and what comes next.
@@ -12,12 +12,13 @@ The Microsoft side of Dynamics is stored once per version and shared. On top of 
 - **No development VM.** Nothing to start, stop, patch or wait for, and no Azure bill for it. A cloud-hosted development VM is [paid by whoever owns the Azure subscription](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview), and its disks [cost money even while it is off](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
 - **Changes tried on your PC.** Build, tests and Dynamics itself run locally, with no deployment to a cloud environment in between.
 - **One more client costs little.** Microsoft's files are stored once per version. Each client adds about 4.5 GB, plus its own code.
-- **Clients never mix.** Source, build, database, web address and AI assistant are separate, even when two clients have a package with the same name.
+- **Each client stays apart.** Source, build, database, web address and AI assistant are separate, even when two clients have a package with the same name. A conversation works on one client, and what names the folder of another is refused. This prevents mistakes, it is [not a security boundary](docs/roadmap.md#known-gaps).
 - **The AI reads the real code.** It looks up fields and methods in the standard and in that client's customizations, instead of guessing.
 - **The AI checks its own work.** It changes, builds, tests and corrects itself, then reports. See [the agent loop](#the-agent-loop).
-- **You decide what is checked in**, after seeing the files, the work item and the comment.
+- **You decide what is checked in**, after seeing the files, the work item and the comment. When the tests fail, nothing is sent unless you ask for it.
+- **Updates hold fewer surprises.** Try a new Microsoft version on a copy of the client, and fix the code before the update.
 
-**Limits today:** tried with fictitious clients on 10.0.45 only, never on a freshly installed PC. Source control is Azure DevOps with TFVC, not Git. The local database starts empty. Test and production environments, and Dynamics licenses, are still needed as before.
+**Limits today:** tried on 10.0.45 only, with fictitious clients and one real one, never on a freshly installed PC. Source control is Azure DevOps with TFVC, not Git. The local database starts empty. Test and production environments, and Dynamics licenses, are still needed as before.
 
 ## Install it
 
@@ -120,6 +121,7 @@ Measured on 10.0.45 with [fictitious clients](examples), two of which own a pack
 | Local database | A copy of Microsoft's empty database, synchronized with the client's code in about 7 minutes, once per client. Two clients can be prepared at the same time |
 | X++ tests | SysTest classes run in about 25 seconds, including one that saves and reads a custom field. No browser, no sign-in |
 | Dynamics in the browser | One fictitious client opened in Chrome, with its custom field on the customer form. Its custom rule stopped the save. Starts in about 20 seconds and uses about 1.8 GB of memory. Tests and builds run while it is open |
+| Two clients in the browser | Both open in the same Chrome, each with its own sign-in, forms and data. Using one does not disconnect the other |
 | New client from a conversation | A fictitious client from nothing to ready in 9 minutes: packages, build, database, tests, index |
 | A field, from sentence to browser | "Add a Risk notes field, required for high-risk customers", said from an unrelated folder. Claude Code added field, rule and two tests, and all 6 passed. In Chrome the save was blocked without notes and worked with them. The browser steps were driven from a second conversation |
 | Broken rule | A limit was changed on purpose: the right test failed, with file and line, and passed again after the fix |
@@ -127,7 +129,7 @@ Measured on 10.0.45 with [fictitious clients](examples), two of which own a pack
 | Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. The check-in can associate the work item or resolve it. |
 | Merges | Optional, for who does them: move chosen changesets or a work item between branches, such as development and UAT. The merge is built and tested on the PC before the check-in, and you decide every conflict. |
 
-Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests and the browser, add 12 GB of Dynamics programs per version and about 2 GB of database per client.
+Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests and the browser, add 12 GB of Dynamics programs per version and about 2 GB of database per client. The exact "where is it used" search is optional, and adds about 1.5 GB per version and as much per client.
 
 ## The agent loop
 

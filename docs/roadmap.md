@@ -18,14 +18,15 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 | Dynamics in the browser | The client's forms in Chrome, with IIS Express | Real client |
 | Work items and check-in | Only the chosen files, associate or resolve, and always after a person's yes | Fictitious clients |
 | Branch merges | Changesets or a work item from one branch to another, built and tested before the check-in | Fictitious clients |
+| Exact "where is it used" | Every use of an object in code and metadata, from Microsoft's own compiler. Optional: without it the search is by name | Fictitious client, with 68 of the 154 standard packages |
+| Several clients open in Chrome | One site, sign-in and database per client, at the same time | Fictitious clients |
+| Version trial | A client's code on a new Microsoft version, in a separate copy, before the update | Fictitious client, with one version standing in for the new one |
 
 ## Next
 
 | Feature | Status |
 |---|---|
-| Dynamics version updates | In progress: check a client's code against a new Microsoft version before the update, and track the version of every environment. See [the design](#design-dynamics-version-updates) |
-| Branches with a build on check-in | To do: follow the build, and wait for a gated one |
-| Exact "where is it used" | To do: the local compiler can build the cross-reference data, tried on one package |
+| A real version update | [Version trials](#dynamics-version-updates) work, but no client was moved to a different Microsoft version yet |
 
 ## How local tests run
 
@@ -47,15 +48,17 @@ A client works with its development branch alone. Who also does the merges adds 
 - Conflicts are never settled silently: Claude shows both sides and proposes, the user decides.
 - Hotfixes go back the same way, as [Microsoft recommends](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide): made in the release branch, then integrated into main.
 
-## Design: Dynamics version updates
+## Dynamics version updates
 
-Each client lists its environments (dev, test, UAT, production) with their version.
+A new Microsoft version is tried on a copy of the client, before anyone updates its environments.
 
-- Show which environments are behind, and which version each branch targets.
-- Before an update, build all custom code against the new version and list what breaks. An update can stay compatible at runtime and still [stop custom code from compiling](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide).
-- Prepare one deployable package with every custom package.
-- Track the path of a release: sandbox first, sign-off, then production.
-- Applying packages stays with the environment administrator, in Lifecycle Services.
+1. The user downloads the files of the new version from Lifecycle Services, once for all clients.
+2. `try_version` copies the client to, for example, `Contoso-10-0-49`: same code, new version, its own local database, no link to Azure DevOps.
+3. The copy is built and its database synchronized. That lists what breaks, and only the best practice warnings that the new version adds. An update can stay compatible at runtime and still [stop custom code from compiling](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide).
+4. Claude fixes the client's own code in the copy and tries it in Chrome. Third-party packages need the vendor's version.
+5. When the client is really updated, `apply` moves it to the new version. The fixes become pending changes, and the check-in stays the user's decision. The local database starts empty again.
+
+Knowing which version each environment runs, making the deployable package and applying it stay in Lifecycle Services and in the client's pipeline.
 
 ## What a developer does, and where it goes
 
@@ -67,21 +70,21 @@ Each client lists its environments (dev, test, UAT, production) with their versi
 | Best practice checks | With builds |
 | Unit tests (SysTest), database sync | Works today |
 | Merges and hotfixes | Works today |
-| Dynamics version updates, ISV updates | In progress |
-| Deployable packages | With version updates. Microsoft [recommends a build environment](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/create-apply-deployable-package) for production packages, so the cockpit should start the client's pipeline |
+| Dynamics version updates | The code is tried and fixed here. Applying the update is an administrator's task |
+| Deployable packages | Out of scope: Microsoft [recommends a build environment](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/create-apply-deployable-package) for production packages, so they come from the client's pipeline |
 | Performance traces | Later |
 | Database refresh from production | Out of scope: client data stays in the client's environments |
 | Applying updates to production | Out of scope: an administrator's task |
 
 ## Known gaps
 
-- Edits to read-only packages and to other clients are refused by the MCP server and by the hooks. A shell command could still change them, so review the pending changes before a check-in.
-- "Where is it used" searches the X++ index by name. A development VM also has Microsoft's cross-reference database, which is exact and covers relations, entity mappings and form fields. The local compiler can build one: not done yet.
-- Labels are indexed in en-US and it only.
+- Keeping clients apart is a guard against mistakes, not a security boundary. The MCP server works on one client, and the hooks refuse edits, reads, searches and commands that name another client's folder. Everything still runs as the same Windows user, so a command that hides the path can get through. If a contract asks for real isolation, use a separate Windows account or PC for that client.
+- The hooks do not check shell commands that change read-only packages or Microsoft files. Review the pending changes before a check-in.
+- "Where is it used" is exact only after `prepare_references`, which takes one to two hours for each Dynamics version. Until then it searches by name and misses uses. Microsoft's test packages are left out.
+- Microsoft's labels are indexed in en-US and it only, plus the languages of the client's own label files.
 - Reading from dev.azure.com was tried with a real organization. Check-ins and merges were tried only on a real Azure DevOps Server with TFVC.
 - New Azure DevOps organizations have the creation of TFVC repositories turned off: Organization settings, Repositories. Existing repositories are not affected.
 - Asking a person before a check-in depends on Claude Code's hooks. Tried without a person present: the check-in was stopped in the default mode and in the one that skips permissions.
-- Only one client at a time can be open in the browser. Both would use `localhost`, so their sign-in cookies may collide.
 - In the browser, saving a customer shows a standard message about the `DunsNumberRecId` field. The cause was not investigated, and it did not stop the custom rule from running.
 - File storage is not simulated, so uploads, exports and Office documents may fail in the browser.
 - Two Dynamics versions side by side were not tried.

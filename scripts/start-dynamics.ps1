@@ -1,8 +1,8 @@
 # Runs a client's Dynamics web site on this PC, in IIS Express. Only this PC can reach it. Close it with -Stop.
 # After a build, run it again: the site loads the code when it starts.
 #   .\start-dynamics.ps1 -Client Contoso
-# One client at a time: every site is "localhost" for the browser, so two of them would share the sign-in cookies.
-param([Parameter(Mandatory)][string]$Client, [switch]$Stop, [switch]$CloseOthers, [string]$CertificateFor)
+# Several clients can be open together: every site is "localhost" for the browser, so each has a sign-in cookie of its own name.
+param([Parameter(Mandatory)][string]$Client, [switch]$Stop, [string]$CertificateFor)
 $ErrorActionPreference = 'Stop'
 $certName = 'CN=D365FO Cockpit local'
 if ($CertificateFor) {
@@ -27,13 +27,6 @@ $iis = "$env:ProgramFiles\IIS Express"
 
 $sites = @(Get-CimInstance Win32_Process -Filter "Name = 'iisexpress.exe'" | Where-Object { $_.CommandLine -like "*$root\clients\*\run\iisexpress.config*" })
 $old = $sites | Where-Object { $_.CommandLine -like "*$hostConfig*" }
-$others = @($sites | Where-Object { $_.CommandLine -notlike "*$hostConfig*" })
-if ($others -and -not $Stop) {
-    $names = @($others | ForEach-Object { $_.CommandLine -replace '.*\\clients\\([^\\]+)\\run\\.*', '$1' }) -join ', '
-    if (-not $CloseOthers) { throw "$names is open in the browser. Close it first, or use -CloseOthers." }
-    $others | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-    Write-Host "$names : stopped"
-}
 if ($old) { Stop-Process -Id $old.ProcessId -Force; Wait-Process -Id $old.ProcessId -ErrorAction SilentlyContinue }
 if ($Stop) { Write-Host "$Client : stopped"; exit 0 }
 if (-not (Test-Path "$run\database-ready")) { throw "Run prepare-client.ps1 -Client $Client first." }
@@ -83,7 +76,7 @@ foreach ($file in 'web.config', 'wif.config', 'wif.services.config', 'data\web.c
     $text = [IO.File]::ReadAllText("$web\$file")
     $text = $text.Replace('TENANT_AUDIENCE_URN_PLACEHOLDER', $realm).Replace('HOSTNAME_URL_PLACEHOLDER', $url)
     $text = $text.Replace('https://login.microsoftonline.com/COMMON/wsfed', "https://login.microsoftonline.com/$tenant/wsfed")
-    $text = $text -replace ' domain="COOKIE_HANDLER_DOMAIN_PLACEHOLDER"', ''
+    $text = $text -replace ' domain="COOKIE_HANDLER_DOMAIN_PLACEHOLDER"', " name=`"FedAuth_$Client`""
     $text = $text -creplace '[A-Z_]*THUMBPRINT(_PLACEHOLDER)?(?=[''"])', $cert.Thumbprint
     # Without this, the browser would force https on every other site of "localhost".
     $text = $text -replace '<add name="Strict-Transport-Security"[^>]*/>', ''
@@ -111,6 +104,8 @@ foreach ($key in $own.Keys) {
     if (-not $node) { $node = $xml.SelectSingleNode('/configuration/appSettings').AppendChild($xml.CreateElement('add')); $node.SetAttribute('key', $key) }
     $node.SetAttribute('value', $own[$key])
 }
+# Sites share files through hard links: preparing one would make ASP.NET restart the others, which then stop.
+$xml.SelectSingleNode("/configuration/location[@path='.']/system.web/httpRuntime").SetAttribute('fcnMode', 'Disabled')
 $xml.Save("$web\web.config")
 
 # Your user becomes the administrator of this client's database, with the identifier Microsoft's own library computes.

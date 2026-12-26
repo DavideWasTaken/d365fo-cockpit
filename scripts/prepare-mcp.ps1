@@ -26,6 +26,9 @@ function Write-Config([string]$Dir, [string]$PackagesPath, [string]$Mode, [hasht
         $c.environment.customModels = $ClientSettings.packages
         $c.server = $ClientSettings.server
         $c.workspace = $ClientSettings.workspace
+        $c.index.labelLanguages = $ClientSettings.languages
+        $c.index.xrefSqlitePath = './data/references.db'
+        $c.behavior = @{ groundingEnforce = $true }   # an extension is written only after its real target was read
         $c.bridge = @{ exePath = "$root\tools\bridge-$($cfg.version)\D365MetadataBridge.exe" }
     }
     [IO.File]::WriteAllText("$Dir\d365fo-mcp.json", ($c | ConvertTo-Json -Depth 5))   # no BOM
@@ -80,11 +83,16 @@ function Get-Models([string[]]$Packages) {
 $writableModels = @(Get-Models $writable)
 if (-not $writableModels) { throw "$Client : no model descriptor in $($writable -join ', ')." }
 
+# A new label goes into every language the client already has.
+$languages = @('en-US', 'it') + @($writable | ForEach-Object { Get-ChildItem "$clientDir\src\Metadata\$_\*\AxLabelFile\LabelResources" -Directory -ErrorAction SilentlyContinue } | ForEach-Object Name) |
+    Sort-Object -Unique
+
 $start = Get-Date
 $dir = "$clientDir\mcp"
 Update-PackagesFolder "$clientDir\PackagesLocalDirectory"
 Write-Config $dir "$clientDir\PackagesLocalDirectory" 'custom' @{
     packages  = @(@($cfg.packages) + @(Get-Models $cfg.packages) | Select-Object -Unique)
+    languages = @($languages)
     server    = @{ port = $cfg.mcpPort; host = '127.0.0.1' }
     workspace = @{ modelName = $writableModels[-1]; models = $writableModels }   # the only models the server may write to
 }

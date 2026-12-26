@@ -51,7 +51,14 @@ function openClient() {
 async function connect(name) {
     const transport = new StdioClientTransport({
         command: process.execPath, args: [d365fo], stderr: 'ignore',
-        env: { ...process.env, D365FO_CONFIG: path.join(clientDir(name), 'mcp', 'd365fo-mcp.json') },
+        env: {
+            ...process.env, D365FO_CONFIG: path.join(clientDir(name), 'mcp', 'd365fo-mcp.json'),
+            // axdb_sql: read-only queries on this client's local test database, and on no other.
+            ...(has(name, 'run', 'database-ready') ? {
+                D365FO_SQL_ENABLED: 'true', D365FO_SQL_SERVER: 'localhost', D365FO_SQL_TRUST_CERTIFICATE: 'true',
+                D365FO_SQL_DATABASE: `D365_${name.replace(/\W/g, '_')}`,
+            } : {}),
+        },
     });
     const connection = new Client({ name: 'd365fo-cockpit', version: '1.0.0' });
     await connection.connect(transport);
@@ -93,8 +100,9 @@ function describe(name) {
         c.tfvc?.branch ? `Azure DevOps: ${c.tfvc.collection} ${c.tfvc.branch}`
             : 'Azure DevOps: not linked, so get_latest, work_items and check_in are off',
         ...(c.tfvc?.mergeFrom ? [`This is a branch of ${c.branchOf}. It receives merges from ${c.tfvc.mergeFrom}: follow the merge-branches skill.`] : []),
-        ...clientNames().filter((n) => n !== name && family(n) === family(name)).map((n) => `Other branch of the same client: ${n}, ${readClient(n).tfvc.branch}. open_client moves there.`),
+        ...clientNames().filter((n) => n !== name && family(n) === family(name)).map((n) => `${readClient(n).trialOf ? `Trial copy on Dynamics ${readClient(n).version}` : `Other branch of the same client: ${readClient(n).tfvc?.branch}`}: ${n}. open_client moves there.`),
         ...(has(name, 'build', 'needs-build') || (has(name, 'build', 'needs-test') && has(name, 'run', 'database-ready')) ? ['The source holds earlier changes that were not built and tested yet.'] : []),
+        ...(c.trialOf ? [`This is a trial copy of ${c.trialOf}, to make its code work on Dynamics ${c.version}. Its changes reach ${c.trialOf} with try_version, action apply.`] : []),
         '',
         'Rules: look names up with the X++ tools before writing them. Extend Microsoft code, never change it. Never read or copy code of another client.',
         'For any X++ change follow the xpp-change skill: change, build_and_test, browser check when forms are involved, then check_in after the user\'s yes.',
@@ -149,6 +157,30 @@ const tools = [
         description: 'Installs the Microsoft files of one Dynamics version, shared by every client on it, from the folder where the user downloaded them from LCS. Takes several minutes, once per version.',
         input: { version: text('For example 10.0.45'), folder: text('Folder with the downloaded files') }, required: ['version', 'folder'],
         run: ({ version, folder }) => startJob(`version ${version}`, [{ script: 'add-version', values: { Version: version, From: folder } }]),
+    },
+    {
+        name: 'try_version',
+        description: 'Tries a new Dynamics version on a client before the update. try: copies the client into a trial copy named <client>-<version with dashes>, on this PC only, then builds it, prepares its database and lists what breaks. Fix that in the copy, after open_client on it, with the xpp-change skill. apply: only when the client itself was updated and the user said so. It moves the client to the new version with the fixes of the copy, as pending changes, and starts from a new empty local database: call prepare_client next. remove: deletes the copy and its local database, only after the user\'s yes.',
+        input: { client: clientInput, version: text('The new version, for example 10.0.49'), action: { type: 'string', enum: ['try', 'apply', 'remove'] } }, required: ['client', 'version', 'action'],
+        run: ({ client, version, action }) => {
+            const Client = findClient(client);
+            if (!versions().includes(version)) throw new Error(`Dynamics ${version} is not on this PC. Installed: ${versions().join(', ') || 'none'}.\n${lcsFiles(version)}`);
+            const copy = `${Client}-${version.replaceAll('.', '-')}`;
+            return startJob(`${action} ${version} on ${Client}`, [
+                ...(action === 'try' ? [] : [async () => { await disconnect(); return `${Client} : starting`; }]),   // the server keeps the index open
+                { script: 'try-version', values: { Client, Version: version, Apply: action === 'apply', Remove: action === 'remove' } },
+                action === 'try' ? { script: 'prepare-client', values: { Client: copy } } : () => {
+                    if (open && !has(open, 'client.json')) open = Client;   // the copy is gone
+                    return `Next: ${action === 'apply' ? 'prepare_client, then ' : ''}open_client ${Client}.`;
+                },
+            ]);
+        },
+    },
+    {
+        name: 'prepare_references',
+        description: 'Lets Microsoft\'s compiler list every use of every standard object of a Dynamics version, so that find_references is exact instead of a search by name. Once per version, one to two hours in the background with 32 GB of memory. It can be interrupted: call it again to go on. Then call prepare_client for the clients on that version.',
+        input: { version: text('For example 10.0.45') }, required: ['version'],
+        run: ({ version }) => startJob(`references of ${version}`, [{ script: 'prepare-references', values: { Version: version } }]),
     },
     {
         name: 'set_browser_sign_in',
@@ -263,11 +295,11 @@ const tools = [
     {
         name: 'dynamics',
         description: 'Opens the web site of the open client on this PC, with its latest build, and returns the address. Call it again after a build, because the site loads the code when it starts. Close it when the work is done.',
-        input: { action: { type: 'string', enum: ['open', 'close'] }, closeOthers: flag('Close the site of another client first. Ask the user: they may be using it') }, required: ['action'],
-        run: ({ action, closeOthers }) => {
+        input: { action: { type: 'string', enum: ['open', 'close'] } }, required: ['action'],
+        run: ({ action }) => {
             const Client = openClient();
             if (action === 'close') return startJob('close Dynamics', [{ script: 'start-dynamics', values: { Client, Stop: true } }]);
-            return startJob('open Dynamics', [{ script: 'start-dynamics', values: { Client, CloseOthers: closeOthers === true } }, () => waitForSite(Client)]);
+            return startJob('open Dynamics', [{ script: 'start-dynamics', values: { Client } }, () => waitForSite(Client)]);
         },
     },
     {
@@ -293,10 +325,10 @@ const tools = [
     {
         name: 'check_in',
         description: 'Checks in one change of the open client and links it to a work item, in two steps. Only the given files are sent. Without code it sends nothing: it shows files, work item, action, comment and test result, writes the differences to a file, and gives a code. Read the differences, show the user the list with one line per file about what changes in it, and only after a clear yes call it again with the code.',
-        input: { files: list('Every file of this change and nothing else, for example ContosoExt/ContosoExt/AxClass/CreditCheck.xml. Include label files and test classes that belong to it. Leave out after a merge: its files always go together'), workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' }, action: { type: 'string', enum: ['associate', 'resolve'], description: 'Chosen by the user. associate only links the work item. resolve also moves it to the state its process sets for a check-in' }, comment: text('Agreed with the user'), code: text('From the preview, only after the user\'s yes') }, required: ['workItem', 'action', 'comment'],
-        run: ({ files, workItem, action, comment, code }) => {
+        input: { files: list('Every file of this change and nothing else, for example ContosoExt/ContosoExt/AxClass/CreditCheck.xml. Include label files and test classes that belong to it. Leave out after a merge: its files always go together'), workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' }, action: { type: 'string', enum: ['associate', 'resolve'], description: 'Chosen by the user. associate only links the work item. resolve also moves it to the state its process sets for a check-in' }, comment: text('Agreed with the user'), testsNotPassed: flag('Send although the tests did not pass. Only if the user, who was told which tests fail and why, asked for it'), code: text('From the preview, only after the user\'s yes') }, required: ['workItem', 'action', 'comment'],
+        run: ({ files, workItem, action, comment, testsNotPassed, code }) => {
             const Client = openClient();
-            const send = { script: 'check-in', values: { Client, Files: files, WorkItem: workItem, Action: action, Comment: comment, Code: code } };
+            const send = { script: 'check-in', values: { Client, Files: files, WorkItem: workItem, Action: action, Comment: comment, TestsNotPassed: testsNotPassed === true, Code: code } };
             return startJob('check-in', code ? [send] : [{ script: 'build', values: { Client, Changed: true } }, send]);
         },
     },

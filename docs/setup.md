@@ -82,6 +82,6 @@ Then, for any client:
 .\scripts\start-dynamics.ps1 -Client DemoA -Stop
 ```
 
-The first time, Windows asks for administrator rights twice: for a local certificate and for the performance counters Dynamics expects. Your user becomes the administrator of the client's local database. Run the command again after a build, because the site loads the code when it starts. One client at a time can be open: for the browser every site is `localhost`, so two of them would share the sign-in cookies.
+The first time, Windows asks for administrator rights twice: for a local certificate and for the performance counters Dynamics expects. Your user becomes the administrator of the client's local database. Run the command again after a build, because the site loads the code when it starts. Several clients can be open at the same time, with about 1.5 to 2 GB of memory each.
 
 The database starts empty, so a form may ask for basic data, such as a currency, before it saves.

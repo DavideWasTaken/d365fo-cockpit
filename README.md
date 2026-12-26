@@ -1,34 +1,41 @@
-# D365FO Cockpit
+<p align="center"><img src="docs/img/banner.png" alt="D365FO Cockpit: all your Dynamics 365 F&O clients on one PC, no development VM" width="100%"></p>
 
-**Work on several Dynamics 365 Finance & Operations clients from one Windows PC, with no development VM.**
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-14213d" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Dynamics_365_F%26O-10.0.45_|_10.0.50-14213d" alt="Tried on Dynamics 365 F&O 10.0.45 and 10.0.50">
+  <img src="https://img.shields.io/badge/Windows-10_|_11-14213d" alt="Windows 10 or 11">
+  <img src="https://img.shields.io/badge/Claude_Code-plugin-ff7a29" alt="Plugin for Claude Code">
+</p>
 
-The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build and its own test environment. One plugin for [Claude Code](https://claude.com/claude-code) connects them: name a client and say what you need, from any folder, and Claude changes, builds and tests *that* client's code.
+<p align="center"><a href="https://davidewastaken.github.io/d365fo-cockpit/">Overview</a> · <a href="#install-it">Install</a> · <a href="docs/how-it-works.md">How it works</a> · <a href="docs/setup.md">Setup by hand</a> · <a href="docs/roadmap.md">Roadmap</a></p>
 
-> [!NOTE]
-> Early stage. Build, MCP, local database, X++ tests, Dynamics in the browser and Azure DevOps (TFVC) work on 10.0.45 and 10.0.50. The [roadmap](docs/roadmap.md) lists every feature, where it was tried and what comes next.
+Name a client and say what you need. Claude changes *that* client's X++, builds it, tests it in Dynamics on your PC, and asks you before anything is checked in.
+
+> For Contoso, block sales orders above the credit limit.
+
+![Customer form in Dynamics 365 on the PC: the new rule stops the save because the new Risk notes field is empty](docs/img/dynamics-blocked.png)
+
+*"Add a Risk notes field, required for high-risk customers", asked on a fictitious client and tried in Dynamics on the PC.*
 
 ## What you get
 
-- **No development VM.** Nothing to start, stop, patch or wait for, and no Azure bill for it. A cloud-hosted development VM is [paid by whoever owns the Azure subscription](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview), and its disks [cost money even while it is off](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
-- **Changes tried on your PC.** Build, tests and Dynamics itself run locally, with no deployment to a cloud environment in between.
-- **One more client costs little.** Microsoft's files are stored once per version. Each client adds about 4.5 GB, plus its own code.
-- **Each client stays apart.** Source, build, database, web address and AI assistant are separate, even when two clients have a package with the same name. A conversation works on one client, and what names the folder of another is refused. This prevents mistakes, it is [not a security boundary](docs/roadmap.md#known-gaps).
-- **The AI reads the real code.** It looks up fields and methods in the standard and in that client's customizations, instead of guessing.
-- **The AI checks its own work.** It changes, builds, tests and corrects itself, then reports. See [the agent loop](#the-agent-loop).
-- **You decide what is checked in**, after seeing the files, the work item and the comment. When the tests fail, nothing is sent unless you ask for it.
-- **Updates hold fewer surprises.** Try a new Microsoft version on a copy of the client, and fix the code before the update.
+- **No development VM.** Nothing to start, patch or wait for, and no Azure bill for it. A cloud-hosted development VM is [paid by whoever owns the Azure subscription](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview), and its disks [cost money even while it is off](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
+- **Clients stay apart.** Each one has its own source, build, database and web address. A conversation works on one client. This prevents mistakes, it is [not a security boundary](docs/roadmap.md#known-gaps).
+- **One more client costs little.** Microsoft's files are stored once per version. A client adds about 4.5 GB, plus its own code.
+- **The AI reads the real code** of the standard and of that client, instead of guessing, and [checks its own work](docs/how-it-works.md#the-agent-loop).
+- **You decide what is checked in**, after seeing the files, the work item and the comment. Failed tests stop it, unless you say otherwise.
+- **Updates hold fewer surprises.** Try a new Microsoft version on a copy of the client first.
 
-**Limits today:** tried on 10.0.45 only, with fictitious clients and one real one, never on a freshly installed PC. Source control is Azure DevOps with TFVC, not Git. The local database starts empty. Test and production environments, and Dynamics licenses, are still needed as before.
+> [!NOTE]
+> Early stage: tried with fictitious clients and one real one, never on a freshly installed PC. The [roadmap](docs/roadmap.md) lists every feature and where it was tried.
 
 ## Install it
 
-In a terminal, on the PC you want to use:
+In a terminal:
 
 ```powershell
 claude plugin install d365fo-cockpit --marketplace DavideWasTaken/d365fo-cockpit
 ```
-
-Inside Claude Code the same command starts with `/plugin install`.
 
 Restart Claude Code, then paste this. It installs what is missing, asks before each step that needs you, and ends with a working fictitious client.
 
@@ -48,36 +55,32 @@ Finish with the fictitious client DemoA: build it and run its tests.
 At the end, tell me what works, what is missing, and what to ask you next.
 ```
 
-What stays with you: downloading Microsoft's files from LCS, accepting licenses, confirming the Windows prompts and signing in.
-
-After that there is nothing to start by hand. Claude Code starts the MCP server with each conversation and stops it at the end. The database and Dynamics start only when a test needs them. After a restart of the PC, Windows asks once for your confirmation to start SQL Server.
+What stays with you: downloading Microsoft's files from LCS, accepting licenses, confirming the Windows prompts and signing in. After that there is nothing to start by hand.
 
 ## Use it
 
 Say it in your own words, in any conversation:
 
-> Add Contoso as a new client, Dynamics 10.0.45, on dev.azure.com/contoso.
-
-> For Contoso, block sales orders above the credit limit.
+> Add Contoso as a new client, Dynamics 10.0.50, on dev.azure.com/contoso.
 
 > Get the latest source of Contoso and tell me what changed.
 
-Claude connects the conversation to that client, changes the code, builds, tests and corrects itself until everything passes. If forms are involved it also tries the change in Chrome, as a user would. Then it asks which work item the change belongs to, whether to associate or resolve it, and which comment to use, shows the exact list of files with what changes in each one, and checks in only after your yes. Only the files of that change are sent: anything else you have pending stays on the PC.
+> Try Contoso on 10.0.50 and tell me what breaks.
 
-One conversation works on one client. For two clients, open two conversations.
+Only the files of the change are checked in: anything else you have pending stays on the PC. For two clients, open two conversations.
 
 ## Requirements
 
-- Windows 10 or 11, about 45 GB free on an SSD for the first version and client, and 16 GB of memory or more
+- Windows 10 or 11, about 45 GB free on an SSD for the first version and client, and 16 GB of memory or more. 32 GB for several clients at once
 - Visual Studio Build Tools 2022 with MSBuild, and Team Explorer 2022 for real clients
 - Claude Code 2.1.275 or later and [Git for Windows](https://git-scm.com)
 - [Claude in Chrome](https://claude.com/chrome), to let Claude try changes in the browser. In a terminal, start it with `claude --chrome`
-- Python 3.8 or later, and .NET SDK 8 or later to prepare a Dynamics version
+- Python 3.8 or later, and .NET SDK 8 or later to add a Dynamics version
 - Access to LCS, to download the Microsoft files with your own account
+- For real clients, the source in Azure DevOps with TFVC, and [their permission](#client-code-and-confidentiality) to keep it on your PC
+- Your Dynamics licenses, and the client's test and production environments, as today
 
-Node.js, the MCP server, SQL Server Developer and the ODBC driver are installed by the scripts. Docker and the full IIS are not needed. IIS Express 10 and a Microsoft Entra app are needed only to open Dynamics in the browser.
-
-Every step by hand, without the plugin: [docs/setup.md](docs/setup.md).
+The scripts install Node.js, the MCP server, SQL Server Developer and the ODBC driver. Docker and the full IIS are not needed. IIS Express 10 and a Microsoft Entra app are needed only to open Dynamics in the browser.
 
 ## How it works
 
@@ -96,85 +99,7 @@ flowchart LR
     ms --> B
 ```
 
-| | Shared by clients on the same version | Separate for each client |
-|---|---|---|
-| Code | Microsoft standard source, compiler | Custom and third-party X++ |
-| AI assistant | Index of the standard | Index of the customizations, X++ tools |
-| Test environment | The programs that run Dynamics, its web site | Compiled custom code, database, test results, web address |
-
-The test environment is not a second copy of Dynamics. It is a folder of links to the shared Microsoft programs, plus the packages built from one client's code, running against that client's own database. That is how two clients can test different customizations at the same time on the same Microsoft files. A client on another version uses that version's copy.
-
-Everything that belongs to a client stays in that client's folder.
-
-## What works today
-
-Measured on 10.0.45 with [fictitious clients](examples), two of which own a package with the same name and different code. Setup, get latest, build, database, index and the browser also ran on a real client.
-
-| Feature | Result |
-|---|---|
-| Local X++ build | Both clients build in parallel, 11 to 21 seconds per package |
-| Separate conversations | Each one finds only its client's customizations and the standard. A second client in the same conversation is refused |
-| Changes through MCP | A business rule was changed in one client, built, and the other client's files stayed untouched |
-| Agent loop | Two Claude Code sessions at once. One built a new rule and its tests, extending a read-only package instead of changing it. The other read two real compiler errors, fixed them and built again |
-| From one sentence to tested code | "Lower the limit for medium-risk customers to 5000": in 2 minutes Claude Code found the rule, changed it, added the boundary tests, built and passed all 6 tests |
-| Indexing | Standard once per version, about 11 minutes. Then under a minute per client |
-| Local database | A copy of Microsoft's empty database, synchronized with the client's code in about 7 minutes, once per client. Two clients can be prepared at the same time |
-| X++ tests | SysTest classes run in about 25 seconds, including one that saves and reads a custom field. No browser, no sign-in |
-| Dynamics in the browser | One fictitious client opened in Chrome, with its custom field on the customer form. Its custom rule stopped the save. Starts in about 20 seconds and uses about 1.8 GB of memory. Tests and builds run while it is open |
-| Two clients in the browser | Both open in the same Chrome, each with its own sign-in, forms and data. Using one does not disconnect the other |
-| New client from a conversation | A fictitious client from nothing to ready in 9 minutes: packages, build, database, tests, index |
-| A field, from sentence to browser | "Add a Risk notes field, required for high-risk customers", said from an unrelated folder. Claude Code added field, rule and two tests, and all 6 passed. In Chrome the save was blocked without notes and worked with them. The browser steps were driven from a second conversation |
-| Broken rule | A limit was changed on purpose: the right test failed, with file and line, and passed again after the fix |
-| A real client | 7,000 files and six packages, third-party ones included: download 1.5 minutes, build 7 minutes with no errors, database 9 minutes, index 1 minute. Nothing in the index was missing |
-| Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. The check-in can associate the work item or resolve it. |
-| Merges | Optional, for who does them: move chosen changesets or a work item between branches, such as development and UAT. The merge is built and tested on the PC before the check-in, and you decide every conflict. |
-
-Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests and the browser, add 12 GB of Dynamics programs per version and about 2 GB of database per client. The exact "where is it used" search is optional, and adds about 1.5 GB per version and as much per client.
-
-## The agent loop
-
-The plugin has three parts, so a request in plain words becomes a checked change:
-
-| Piece | Role |
-|---|---|
-| MCP server [`dynamics-365`](mcp/server.mjs) | Sets up the PC and the clients, builds, tests, opens Dynamics, talks to Azure DevOps. Once a client is open, it adds the X++ tools of [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) for that client only |
-| Skills [`xpp-change`](skills/xpp-change/SKILL.md), [`merge-branches`](skills/merge-branches/SKILL.md) and [`d365-setup`](skills/d365-setup/SKILL.md) | The method, loaded when it is needed |
-| [Hooks](hooks/guard.mjs) | Send Claude back, once, if it tries to finish with a change that was not built and tested. Refuse edits to Microsoft files, read-only packages and other clients. Ask a person before a check-in. When you let Claude Code accept edits, that covers the source of the open client too |
-
-```mermaid
-flowchart LR
-    r["Request"] --> l["Look up<br/>real metadata"] --> c["Change"] --> b["Build and<br/>best practices"]
-    b -- "green" --> t["Update database,<br/>run SysTest"]
-    b -- "error" --> l
-    t -- "failed" --> l
-    t -- "green" --> w["Try it in Chrome<br/>when forms change"]
-    w -- "wrong" --> l
-    w -- "right" --> d["Report"] --> q{"Work item,<br/>comment, yes?"}
-    q -- "yes" --> k["Check-in"]
-```
-
-The loop stops and asks a person after five failed builds or test runs, or when the same error survives two different fixes.
-
-The check-in is always the user's decision. The first call shows files, work item and its new state, comment and test result, and gives a code. Only that code sends them, and it stops being valid if anything changes in between. Other pending files are listed as not included.
-
-## Folder layout
-
-```
-C:\D365\                      change it with the D365_ROOT variable
-  versions\<version>\         Microsoft files, the standard index and its exact references, shared
-  clients\<name>\
-    client.json               version, packages, read-only packages, Azure DevOps branch
-    src\                      X++ source
-    build\  out\              build output
-    mcp\                      X++ index
-    PackagesLocalDirectory\   junctions to the standard and custom packages
-    run\                      test environment: links to the runtime, the web site and the build, logs
-  sign-in.json                Entra identifiers for the browser, no secrets
-  tools\                      Node.js, MCP server, bridge
-```
-
-> [!WARNING]
-> `PackagesLocalDirectory` and `run\packages` inside a client contain junctions to shared files. Remove them one by one with `cmd /c rmdir`, never with a recursive delete.
+The test environment is not a second copy of Dynamics: it links the shared Microsoft programs to one client's build and database. The database starts empty, and Claude creates the data a test needs. That is how two clients can be tested at the same time. More, with the measured times: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Client code and confidentiality
 

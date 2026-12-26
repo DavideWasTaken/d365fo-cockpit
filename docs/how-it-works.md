@@ -1,0 +1,85 @@
+# How it works
+
+The details behind the [README](../README.md): what is shared, how Claude checks its own work, what was measured and where everything is on disk.
+
+## Shared and separate
+
+| | Shared by clients on the same version | Separate for each client |
+|---|---|---|
+| Code | Microsoft standard source, compiler | Custom and third-party X++ |
+| AI assistant | Index of the standard | Index of the customizations, X++ tools |
+| Test environment | The programs that run Dynamics, its web site | Compiled custom code, database, test results, web address |
+
+The test environment is not a second copy of Dynamics. It is a folder of links to the shared Microsoft programs, plus the packages built from one client's code, running against that client's own database. That is how two clients can test different customizations at the same time on the same Microsoft files. A client on another version uses that version's copy.
+
+Everything that belongs to a client stays in that client's folder.
+
+## The agent loop
+
+The plugin has three parts, so a request in plain words becomes a checked change:
+
+| Piece | Role |
+|---|---|
+| MCP server [`dynamics-365`](../mcp/server.mjs) | Sets up the PC and the clients, builds, tests, opens Dynamics, talks to Azure DevOps. Once a client is open, it adds the X++ tools of [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) for that client only |
+| Skills [`xpp-change`](../skills/xpp-change/SKILL.md), [`merge-branches`](../skills/merge-branches/SKILL.md) and [`d365-setup`](../skills/d365-setup/SKILL.md) | The method, loaded when it is needed |
+| [Hooks](../hooks/guard.mjs) | Send Claude back, once, if it tries to finish with a change that was not built and tested. Refuse edits to Microsoft files, read-only packages and other clients. Ask a person before a check-in. When you let Claude Code accept edits, that covers the source of the open client too |
+
+```mermaid
+flowchart LR
+    r["Request"] --> l["Look up<br/>real metadata"] --> c["Change"] --> b["Build and<br/>best practices"]
+    b -- "green" --> t["Update database,<br/>run SysTest"]
+    b -- "error" --> l
+    t -- "failed" --> l
+    t -- "green" --> w["Try it in Chrome<br/>when forms change"]
+    w -- "wrong" --> l
+    w -- "right" --> d["Report"] --> q{"Work item,<br/>comment, yes?"}
+    q -- "yes" --> k["Check-in"]
+```
+
+The loop stops and asks a person after five failed builds or test runs, or when the same error survives two different fixes.
+
+The check-in is always the user's decision. The first call shows files, work item and its new state, comment and test result, and gives a code. Only that code sends them, and it stops being valid if anything changes in between. Other pending files are listed as not included.
+
+## Measured results
+
+Measured with [fictitious clients](../examples), two of which own a package with the same name and different code. Setup, get latest, build, database, index and the browser also ran on a real client. Most times were taken on 10.0.45, and 10.0.50 gave similar ones.
+
+| Feature | Result |
+|---|---|
+| Local X++ build | Both clients build in parallel, 11 to 21 seconds per package |
+| Separate conversations | Each one finds only its client's customizations and the standard. A second client in the same conversation is refused |
+| Changes through MCP | A business rule was changed in one client, built, and the other client's files stayed untouched |
+| Agent loop | Two Claude Code sessions at once. One built a new rule and its tests, extending a read-only package instead of changing it. The other read two real compiler errors, fixed them and built again |
+| From one sentence to tested code | "Lower the limit for medium-risk customers to 5000": in 2 minutes Claude Code found the rule, changed it, added the boundary tests, built and passed all 6 tests |
+| Indexing | Standard once per version, about 11 minutes. Then under a minute per client |
+| Local database | A copy of Microsoft's empty database, synchronized with the client's code in about 7 minutes, once per client. Two clients can be prepared at the same time |
+| X++ tests | SysTest classes run in about 25 seconds, including one that saves and reads a custom field. No browser, no sign-in |
+| Dynamics in the browser | One fictitious client opened in Chrome, with its custom field on the customer form. Its custom rule stopped the save. Starts in about 20 seconds and uses about 1.8 GB of memory. Tests and builds run while it is open |
+| Two clients in the browser | Both open in the same Chrome, each with its own sign-in, forms and data. Using one does not disconnect the other |
+| New client from a conversation | A fictitious client from nothing to ready in 9 minutes: packages, build, database, tests, index |
+| A field, from sentence to browser | "Add a Risk notes field, required for high-risk customers", said from an unrelated folder. Claude Code added field, rule and two tests, and all 6 passed. In Chrome the save was blocked without notes and worked with them. The browser steps were driven from a second conversation |
+| Broken rule | A limit was changed on purpose: the right test failed, with file and line, and passed again after the fix |
+| A real client | 7,000 files and six packages, third-party ones included: download 1.5 minutes, build 7 minutes with no errors, database 9 minutes, index 1 minute. Nothing in the index was missing |
+| Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. The check-in can associate the work item or resolve it. |
+| Merges | Optional, for who does them: move chosen changesets or a work item between branches, such as development and UAT. The merge is built and tested on the PC before the check-in, and you decide every conflict. |
+
+Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests and the browser, add 12 GB of Dynamics programs per version and about 2 GB of database per client. The exact "where is it used" search is optional, and adds about 1.5 GB per version and as much per client.
+
+## Folder layout
+
+```
+C:\D365\                      change it with the D365_ROOT variable
+  versions\<version>\         Microsoft files, the standard index and its exact references, shared
+  clients\<name>\
+    client.json               version, packages, read-only packages, Azure DevOps branch
+    src\                      X++ source
+    build\  out\              build output
+    mcp\                      X++ index
+    PackagesLocalDirectory\   junctions to the standard and custom packages
+    run\                      test environment: links to the runtime, the web site and the build, logs
+  sign-in.json                Entra identifiers for the browser, no secrets
+  tools\                      Node.js, MCP server, bridge
+```
+
+> [!WARNING]
+> `PackagesLocalDirectory` and `run\packages` inside a client contain junctions to shared files. Remove them one by one with `cmd /c rmdir`, never with a recursive delete.

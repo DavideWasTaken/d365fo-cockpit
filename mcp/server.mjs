@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { startJob, readJob } from './jobs.mjs';
 import { selectNaming, checkCreation } from './naming.mjs';
 
+const identity = { name: 'd365fo-cockpit', version: '1.1.0' };
 const root = process.env.D365_ROOT || 'C:\\D365';
 const d365fo = path.join(root, 'tools', 'mcp', 'node_modules', 'd365fo-mcp', 'dist', 'index.js');
 const sdk = createRequire(d365fo);   // the MCP library comes with d365fo-mcp
@@ -59,7 +60,7 @@ async function startXpp(config, database, modelEnv) {
             ...(database ? { D365FO_SQL_ENABLED: 'true', D365FO_SQL_SERVER: 'localhost', D365FO_SQL_TRUST_CERTIFICATE: 'true', D365FO_SQL_DATABASE: database } : {}),
         },
     });
-    const connection = new Client({ name: 'd365fo-cockpit', version: '1.0.0' });
+    const connection = new Client(identity);
     await connection.connect(transport);
     const { tools } = await connection.listTools();
     return { connection, tools: tools.filter((t) => !hidden.has(t.name)) };
@@ -409,7 +410,7 @@ const definition = (t) => ({
     inputSchema: { type: 'object', properties: t.input ?? {}, ...(t.required ? { required: t.required } : {}), additionalProperties: false },
 });
 
-const server = new Server({ name: 'd365fo-cockpit', version: '1.0.0' }, {
+const server = new Server(identity, {
     capabilities: { tools: { listChanged: true } },
     instructions: `Dynamics 365 F&O (X++) development for several clients on this PC. Clients now: ${clientNames().join(', ') || 'none'}.
 When the user names a client and asks for a change, call open_client, then follow the xpp-change skill. The X++ tools, such as search, work only after open_client. To move changes between branches, such as development and UAT, follow the merge-branches skill.

@@ -26,9 +26,6 @@ Name a client and say what you need. Claude changes *that* client's X++, builds 
 - **You decide what is checked in**, after seeing the files, the work item and the comment. Failed tests stop it, unless you say otherwise.
 - **Updates hold fewer surprises.** Try a new Microsoft version on a copy of the client first.
 
-> [!NOTE]
-> Early stage: tried with fictitious clients and one real one, never on a freshly installed PC. The [roadmap](docs/roadmap.md) lists every feature and where it was tried.
-
 ## Install it
 
 In a terminal:

@@ -1,7 +1,8 @@
 # Installs the Microsoft files of one Dynamics version, shared by every client on that version. Skips what is already there.
 #   .\add-version.ps1 -Version 10.0.45 -From D:\Downloads\10.0.45
 # -From is the folder with the files you downloaded from LCS: the five NuGet packages, the application package
-# and the empty database.
+# and the empty database. Microsoft publishes the empty database later than the rest: until then give the one of the version
+# before, and the first synchronization brings it to the new version.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9.]+$')][string]$Version,
     [Parameter(Mandatory)][string]$From,
@@ -26,8 +27,12 @@ if ($needsZip) {
 }
 $needsDatabase = -not $NoRuntime -and -not (Test-Path "$dir\empty-database\*.bak")
 if ($needsDatabase) {
-    $emptyZip = @(Get-ChildItem $From -Filter "*Version $Version Empty Data.zip")
-    if ($emptyZip.Count -ne 1) { throw "Expected one '*Version $Version Empty Data.zip' in $From, found $($emptyZip.Count). Download it from LCS, Shared asset library, asset type Model." }
+    $emptyZip = @(Get-ChildItem $From -Filter '*Version * Empty Data.zip' | Where-Object { $_.Name -match 'Version ([0-9.]+) Empty Data' -and [version]$Matches[1] -le [version]$Version })
+    if ($emptyZip.Count -ne 1) { throw "Expected one '*Version $Version Empty Data.zip' in $From, or that of an earlier version, found $($emptyZip.Count). Download it from LCS, Shared asset library, asset type Model." }
+    if ($emptyZip[0].Name -notlike "*Version $Version Empty Data.zip") { Write-Host "Empty database: $($emptyZip[0].Name), because the one of $Version is not there" }
+}
+if (-not (Test-Path "$root\tools\bridge-$Version\D365MetadataBridge.exe") -and -not ((Get-Command dotnet -ErrorAction SilentlyContinue) -and (dotnet --list-sdks))) {
+    throw 'Install the .NET SDK 8 or later first: winget install --exact --id Microsoft.DotNet.SDK.8'
 }
 function Invoke-Extract([string]$Script, [string]$Target) {
     New-Item -ItemType Directory -Force $Target | Out-Null

@@ -20,12 +20,13 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 | Branch merges | Changesets or a work item from one branch to another, built and tested before the check-in | Fictitious clients |
 | Exact "where is it used" | Every use of an object in code and metadata, from Microsoft's own compiler. Optional: without it the search is by name | Fictitious client, with 68 of the 154 standard packages |
 | Several clients open in Chrome | One site, sign-in and database per client, at the same time | Real client |
+| [Dynamics version updates](#dynamics-version-updates) | A client's code on a new Microsoft version, first in a copy, then for good. The old version can be removed from one client or from all | From 10.0.45 to 10.0.50: real client in the copy, fictitious clients for good |
 
 ## Next
 
 | Feature | Status |
 |---|---|
-| A real version update | [Version trials](#dynamics-version-updates) work, but no client was moved to a different Microsoft version yet |
+| Check-in and branch merges on a real client | Both work on a real Azure DevOps Server. They wait for the first real change to deliver |
 
 ## How local tests run
 
@@ -53,9 +54,10 @@ A new Microsoft version is tried on a copy of the client, before anyone updates 
 
 1. The user downloads the files of the new version from Lifecycle Services, once for all clients.
 2. `try_version` copies the client to, for example, `Contoso-10-0-49`: same code, new version, its own local database, no link to Azure DevOps.
-3. The copy is built and its database synchronized. That lists what breaks, and only the best practice warnings that the new version adds. An update can stay compatible at runtime and still [stop custom code from compiling](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide).
+3. The copy is built and its database synchronized. That lists what breaks, the best practice warnings that the new version adds, and the client's extensions of standard forms that Microsoft retired: they still compile, but the menu opens another form. An update can stay compatible at runtime and still [stop custom code from compiling](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide).
 4. Claude fixes the client's own code in the copy and tries it in Chrome. Third-party packages need the vendor's version.
 5. When the client is really updated, `apply` moves it to the new version. The fixes become pending changes, and the check-in stays the user's decision. The local database starts empty again.
+6. `remove_version` removes the old version from one client or from all. Microsoft's files go when no client uses them.
 
 Knowing which version each environment runs, making the deployable package and applying it stay in Lifecycle Services and in the client's pipeline.
 
@@ -86,7 +88,8 @@ Knowing which version each environment runs, making the deployable package and a
 - Asking a person before a check-in depends on Claude Code's hooks. Tried without a person present: the check-in was stopped in the default mode and in the one that skips permissions.
 - In the browser, saving a customer shows a standard message about the `DunsNumberRecId` field. The cause was not investigated, and it did not stop the custom rule from running.
 - File storage is not simulated, so uploads, exports and Office documents may fail in the browser.
-- Two Dynamics versions side by side were not tried.
+- Clients on two Dynamics versions share the PC. Their sites were not opened at the same moment.
+- Right after a release, Microsoft's empty database of that version is not published yet. The one of 10.0.48 worked for 10.0.50.
 - The MCP reference check accepted an invented field name in one test. The build remains the real proof.
 
 ## Design decisions

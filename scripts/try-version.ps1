@@ -25,23 +25,7 @@ function Get-Source([string]$Dir) {
     $files
 }
 
-# Deletes a folder that is only links or generated files. Junctions go first, one by one: a recursive delete could reach the shared files behind them.
-function Remove-Generated([string]$Path) {
-    if (-not [IO.Directory]::Exists($Path)) { return }
-    $isLink = { param($d) ([IO.File]::GetAttributes($d) -band [IO.FileAttributes]::ReparsePoint) -ne 0 }
-    foreach ($folder in @([IO.Directory]::GetDirectories($Path))) {
-        if (& $isLink $folder) { [IO.Directory]::Delete($folder); continue }
-        foreach ($d in [IO.Directory]::GetDirectories($folder)) { if (& $isLink $d) { [IO.Directory]::Delete($d) } }
-    }
-    $left = Get-ChildItem $Path -Recurse -Directory -Force -Attributes ReparsePoint | Select-Object -First 1
-    if ($left) { throw "$($left.FullName) is a link. Nothing more was deleted." }
-    Remove-Item -LiteralPath $Path -Recurse -Force
-}
-
-function Remove-Environment([string]$Name) {
-    & "$PSScriptRoot\start-dynamics.ps1" -Client $Name -Stop
-    foreach ($folder in 'run', 'PackagesLocalDirectory', 'mcp', 'out', 'build') { Remove-Generated "$root\clients\$Name\$folder" }
-}
+. "$PSScriptRoot\client-environment.ps1"
 
 if (-not $Apply -and -not $Remove) {
     if ($Version -eq $cfg.version) { throw "$Client is already on $Version." }
@@ -58,6 +42,7 @@ if (-not $Apply -and -not $Remove) {
     $new = Get-Content "$copyDir\client.json" -Raw | ConvertFrom-Json
     $new | Add-Member branchOf $(if ($cfg.branchOf) { $cfg.branchOf } else { $Client })   # one conversation may move between the two
     $new | Add-Member trialOf $Client
+    if ($cfg.mcpPort) { $new | Add-Member mcpPort $cfg.mcpPort }   # same address in the browser, so the sign-in works as it is
     [IO.File]::WriteAllText("$copyDir\client.json", ($new | ConvertTo-Json))
     Write-Host "$copy : copy of $Client for $Version, not linked to Azure DevOps"
     return
@@ -81,9 +66,7 @@ if ($Apply) {
         elseif (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
         Write-Host "  $(if (-not $fixed[$f]) { 'deleted' } elseif ($base[$f]) { 'changed' } else { 'new' })  $f"
     }
-    Remove-Environment $Client
-    New-Item -ItemType Directory "$clientDir\build", "$clientDir\out" | Out-Null
-    foreach ($f in 'needs-build', 'needs-test') { [IO.File]::WriteAllText("$clientDir\build\$f", '') }
+    Reset-Environment $Client
     $cfg.version = $Version
     [IO.File]::WriteAllText("$clientDir\client.json", ($cfg | ConvertTo-Json))
     Write-Host "$Client : now on $Version, with $($changed.Count) files from $copy. Next: prepare-client.ps1 -Client $Client, which starts from a new empty database"

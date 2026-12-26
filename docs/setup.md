@@ -17,10 +17,16 @@ Run the commands in PowerShell, from the repository folder. At any point, `.\scr
 |---|---|
 | Five NuGet packages: `Platform.CompilerPackage`, `Platform.DevALM.BuildXpp`, and `Application1`, `Application2`, `ApplicationSuite` (each `.DevALM.BuildXpp`) | Building |
 | Application package, `FinanceAndOperations_*_Application.zip` | Standard X++ source, and the programs that run Dynamics |
-| `Microsoft Dynamics 365 Finance + Operations (on-premises), Version 10.0.45 Empty Data.zip`, asset type **Model** | Every test database starts as a copy of it: license, configuration and roles, no business data |
+| `Microsoft Dynamics 365 Finance + Operations (on-premises), Version 10.0.45 Empty Data.zip`, asset type **Model** | Every test database starts as a copy of it: license, configuration and roles, no business data. Microsoft publishes it later than the rest: if the one of your version is not there yet, take the latest earlier one |
 
 ```powershell
 .\scripts\add-version.ps1 -Version 10.0.45 -From D:\Downloads\10.0.45
+```
+
+Optional, for an exact "where is it used": one to two hours in the background, about 12 GB of free memory. It can be interrupted and run again.
+
+```powershell
+.\scripts\prepare-references.ps1 -Version 10.0.45
 ```
 
 **3. Try it with a fictitious client.** [DemoA](../examples) needs no server.
@@ -85,3 +91,20 @@ Then, for any client:
 The first time, Windows asks for administrator rights twice: for a local certificate and for the performance counters Dynamics expects. Your user becomes the administrator of the client's local database. Run the command again after a build, because the site loads the code when it starts. Several clients can be open at the same time, with about 1.5 to 2 GB of memory each.
 
 The database starts empty, so a form may ask for basic data, such as a currency, before it saves.
+
+## Update a client to a new Dynamics version
+
+Add the new version as in step 2, then:
+
+```powershell
+.\scripts\try-version.ps1 -Client Contoso -Version 10.0.50
+.\scripts\prepare-client.ps1 -Client Contoso-10-0-50
+.\scripts\try-version.ps1 -Client Contoso -Version 10.0.50 -Apply
+.\scripts\prepare-client.ps1 -Client Contoso
+.\scripts\try-version.ps1 -Client Contoso -Version 10.0.50 -Remove
+.\scripts\remove-version.ps1 -Version 10.0.45
+```
+
+The first two lines make a copy and show what breaks: fix it there. `-Apply` moves the client, with the fixes. The local database starts empty again. The copy uses its client's address in the browser, so only one of the two is open at a time.
+
+`remove-version.ps1` refuses while a client uses the version. `-Client Contoso` removes it from one client only, and `-AllClients` from all of them. The source is never touched.

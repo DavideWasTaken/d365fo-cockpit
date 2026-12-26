@@ -159,6 +159,18 @@ const tools = [
         run: ({ version, folder }) => startJob(`version ${version}`, [{ script: 'add-version', values: { Version: version, From: folder } }]),
     },
     {
+        name: 'remove_version',
+        description: 'Removes a Dynamics version. With client: only from that client (links, build, index, local database with its test data). With allClients: from every client on it, then Microsoft\'s files too, about 25 GB. With neither: only Microsoft\'s files, refused while a client uses them. The source of the clients is never touched. Ask the user first, and say which clients lose their environment: having it again means prepare_client, or downloading the version again.',
+        input: { version: text('The old version, for example 10.0.45'), client: clientInput, allClients: { type: 'boolean' } }, required: ['version'],
+        run: ({ version, client, allClients }) => {
+            if (client && allClients) throw new Error('Give either client or allClients.');
+            return startJob(`remove version ${version}`, [
+                async () => { await disconnect(); return `Dynamics ${version} : starting`; },   // the server keeps the index open
+                { script: 'remove-version', values: { Version: version, Client: client && findClient(client), AllClients: allClients } },
+            ]);
+        },
+    },
+    {
         name: 'try_version',
         description: 'Tries a new Dynamics version on a client before the update. try: copies the client into a trial copy named <client>-<version with dashes>, on this PC only, then builds it, prepares its database and lists what breaks. Fix that in the copy, after open_client on it, with the xpp-change skill. apply: only when the client itself was updated and the user said so. It moves the client to the new version with the fixes of the copy, as pending changes, and starts from a new empty local database: call prepare_client next. remove: deletes the copy and its local database, only after the user\'s yes.',
         input: { client: clientInput, version: text('The new version, for example 10.0.49'), action: { type: 'string', enum: ['try', 'apply', 'remove'] } }, required: ['client', 'version', 'action'],

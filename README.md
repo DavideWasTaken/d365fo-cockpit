@@ -5,7 +5,7 @@
 The Microsoft side of Dynamics is stored once per version and shared. On top of it, each client gets its own X++ source, its own local build and its own test environment. One plugin for [Claude Code](https://claude.com/claude-code) connects them: name a client and say what you need, from any folder, and Claude changes, builds and tests *that* client's code.
 
 > [!NOTE]
-> Early stage. Build, MCP, local database, X++ tests, Dynamics in the browser and Azure DevOps (TFVC) work on 10.0.45. The [roadmap](docs/roadmap.md) lists every feature, where it was tried and what comes next.
+> Early stage. Build, MCP, local database, X++ tests, Dynamics in the browser and Azure DevOps (TFVC) work on 10.0.45 and 10.0.50. The [roadmap](docs/roadmap.md) lists every feature, where it was tried and what comes next.
 
 ## What you get
 
@@ -161,7 +161,7 @@ The check-in is always the user's decision. The first call shows files, work ite
 
 ```
 C:\D365\                      change it with the D365_ROOT variable
-  versions\<version>\         Microsoft files and the standard index, shared
+  versions\<version>\         Microsoft files, the standard index and its exact references, shared
   clients\<name>\
     client.json               version, packages, read-only packages, Azure DevOps branch
     src\                      X++ source

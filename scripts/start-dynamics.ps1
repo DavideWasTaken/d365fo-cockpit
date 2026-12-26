@@ -26,7 +26,9 @@ $url = "https://localhost:$port/"
 $iis = "$env:ProgramFiles\IIS Express"
 
 $sites = @(Get-CimInstance Win32_Process -Filter "Name = 'iisexpress.exe'" | Where-Object { $_.CommandLine -like "*$root\clients\*\run\iisexpress.config*" })
-$old = $sites | Where-Object { $_.CommandLine -like "*$hostConfig*" }
+# A trial copy has the address of its client, so starting one closes the other.
+$old = @($sites | Where-Object { $_.CommandLine -like "*$hostConfig*" -or (-not $Stop -and $_.CommandLine -match '\\clients\\([^\\]+)\\run\\' -and
+    (Get-Content "$root\clients\$($Matches[1])\client.json" -Raw | ConvertFrom-Json).mcpPort -eq $cfg.mcpPort) })
 if ($old) { Stop-Process -Id $old.ProcessId -Force; Wait-Process -Id $old.ProcessId -ErrorAction SilentlyContinue }
 if ($Stop) { Write-Host "$Client : stopped"; exit 0 }
 if (-not (Test-Path "$run\database-ready")) { throw "Run prepare-client.ps1 -Client $Client first." }

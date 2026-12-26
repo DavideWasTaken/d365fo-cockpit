@@ -55,7 +55,10 @@ Ask in one message for what is missing: the name, the exact Dynamics version, th
 Before a client is updated, try its code on the new version. Ask which version production will run: it is in Lifecycle Services, and only the user looks there.
 
 1. `add_version`, if that version is not on this PC, and `prepare_references` for it.
-2. `try_version` with `try`. It makes a copy of the client on this PC and prepares it. Report what breaks: compiler errors, new best practice warnings, database errors.
+2. `try_version` with `try`. It makes a copy of the client on this PC and prepares it. Report what breaks: compiler errors, new best practice warnings, database errors. Report also what disappears without an error: compare the "marked as obsolete" warnings of `Dynamics.AX.<package>.xppc.log` in the two `build\projects` folders. When Microsoft retires a form, its menu items open the new one, without the client's extensions. The user decides whether to fix it now.
 3. `open_client` on the copy, and fix it with the `xpp-change` skill. Prefer code that builds on both versions. A third-party package that fails needs the vendor's version: tell the user which one.
 4. `try_version` with `apply` only when the user says that the client was updated. Tell them first that the local database starts empty again. Then `prepare_client`, and the check-in of the fixes as usual.
 5. `try_version` with `remove` deletes the copy and its local database. Ask first.
+6. Offer `remove_version` for the old version: from one client, from all of them, or only Microsoft's files when no client uses it. Ask first.
+
+For several clients, do them one at a time: each one can break in its own way.

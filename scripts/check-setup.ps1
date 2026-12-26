@@ -19,8 +19,9 @@ Show-Check 'Git' (Test-Command git) 'install Git for Windows'
 Show-Check 'MSBuild' (& $found 'Microsoft.Component.MSBuild' 'MSBuild\Current\Bin\MSBuild.exe') 'install Visual Studio Build Tools 2022'
 Show-Check 'TF.exe, for real clients' (& $found 'Microsoft.VisualStudio.TeamExplorer' 'Common7\IDE\CommonExtensions\Microsoft\TeamFoundation\Team Explorer\TF.exe') 'install Visual Studio Team Explorer 2022' -Optional
 Show-Check 'Python' (Test-Command python) 'install Python 3.8 or later'
-# Used once per Dynamics version, to build the MCP bridge. "dotnet" alone may be the runtime without the SDK.
-Show-Check '.NET SDK, to add a version' ($bridges -or ((Test-Command dotnet) -and [bool](dotnet --list-sdks))) 'install .NET SDK 8 or later'
+# Existing bridges work without the SDK. Adding a new version still needs it.
+. "$PSScriptRoot\dotnet-sdk.ps1"
+Show-Check '.NET SDK, to add a version' ([bool](Find-DotnetSdk)) 'install .NET SDK 8 or later, or set DOTNET_ROOT' -Optional:$bridges
 Show-Check 'Claude Code or Codex' ((Test-Command claude) -or (Test-Command codex)) 'install Claude Code or Codex'
 Show-Check 'Node.js and MCP server' ((Test-Path "$root\tools\node24\node.exe") -and (Test-Path "$root\tools\mcp\node_modules\d365fo-mcp\dist\index.js")) 'install-tools.ps1'
 Show-Check 'SQL Server and ODBC driver, for tests' ((Get-Service MSSQLSERVER -ErrorAction SilentlyContinue) -and (Get-OdbcDriver -Name 'ODBC Driver 17 for SQL Server' -Platform '64-bit' -ErrorAction SilentlyContinue)) 'install-sql.ps1 -AcceptLicenses'

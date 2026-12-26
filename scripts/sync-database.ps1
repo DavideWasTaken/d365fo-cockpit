@@ -3,7 +3,7 @@
 #   .\sync-database.ps1 -Client Contoso -Changed   only what the client's tables, views and entities changed since the last time
 # A new database is a copy of Microsoft's empty one for the client's version. It never contains a client's data.
 # To start again from an empty database, delete the client's run\database-ready file.
-param([Parameter(Mandatory)][string]$Client, [switch]$Changed)
+param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client, [switch]$Changed)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\local-database.ps1"
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
@@ -35,19 +35,27 @@ if ($Changed -and (Test-Path $ready)) {
         $options = @('-syncmode=partiallist', "-synclist=$($names -join ',')")
     }
 }
-if (Test-Path $ready) { $db = Open-ClientDatabase $Client } else {
-    Write-Host "$Client : new database, from Microsoft's empty $($cfg.version) one. The first synchronization is the long one."
-    $db = Open-ClientDatabase $Client $cfg.version -New
-}
+# Use the .NET Framework compiler that ships with Windows. A fresh host per sync
+# keeps the SQL number format local to the engine, including its worker threads.
+$launcher = Join-Path $run ("sync-" + [guid]::NewGuid() + ".exe")
+try {
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 "/out:$launcher" "$PSScriptRoot\SyncEngineHost.cs"
+    if ($LASTEXITCODE) { throw 'Failed to build the SyncEngine host.' }
+    if (Test-Path $ready) { $db = Open-ClientDatabase $Client } else {
+        Write-Host "$Client : new database, from Microsoft's empty $($cfg.version) one. The first synchronization is the long one."
+        $db = Open-ClientDatabase $Client $cfg.version -New
+    }
 
-New-Item -ItemType Directory -Force "$run\logs" | Out-Null
-Set-AosSettings "$engine.config" "$run\packages" $db
-$connect = "Data Source=127.0.0.1;Initial Catalog=$($db.Name);User Id=$($db.Login);Password=$($db.Password);TrustServerCertificate=True"
-$start = Get-Date
-$what = ($options -join ' ') -replace '-sync(mode|list)=', ''
-$log = "$run\logs\sync-$($options[0] -replace '.*=', '').log"
-$p = Start-Process $engine -PassThru -Wait -NoNewWindow -WorkingDirectory (Split-Path $engine) -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList (
-    $options + @("-metadatabinaries=`"$run\packages`"", "-connect=`"$connect`"", '-verbosity=Normal'))
+    New-Item -ItemType Directory -Force "$run\logs" | Out-Null
+    Set-AosSettings "$engine.config" "$run\packages" $db
+    $start = Get-Date
+    $what = ($options -join ' ') -replace '-sync(mode|list)=', ''
+    $log = "$run\logs\sync-$($options[0] -replace '.*=', '').log"
+    $p = Start-Process $launcher -PassThru -Wait -NoNewWindow -WorkingDirectory (Split-Path $engine) -RedirectStandardOutput $log -RedirectStandardError "$log.err" -ArgumentList (
+        $options + @("-metadatabinaries=`"$run\packages`"", '-verbosity=Normal'))
+} finally {
+    if (Test-Path -LiteralPath $launcher) { Remove-Item -LiteralPath $launcher }
+}
 if ($p.ExitCode -ne 0) {
     Select-String -LiteralPath $log -Pattern 'Log level - Error' | Select-Object -First 5 | ForEach-Object { Write-Host "  $($_.Line.Substring(0, [math]::Min(300, $_.Line.Length)))" }
     throw "$Client : database $what FAILED ($($p.ExitCode)). Details in $log"

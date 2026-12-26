@@ -12,6 +12,10 @@ The details behind the [README](../README.md): what is shared, how Claude checks
 
 The test environment is not a second copy of Dynamics. It is a folder of links to the shared Microsoft programs, plus the packages built from one client's code, running against that client's own database. That is how two clients can test different customizations at the same time on the same Microsoft files. A client on another version uses that version's copy.
 
+For each package selected for the build, `prepare-runtime.ps1` reads the model descriptors. When a referenced module ships only as binaries, it links the package from the client's build copy. This leaves the set of writable packages unchanged.
+
+For database synchronization, `sync-database.ps1` runs the Microsoft engine in a temporary .NET Framework host. The engine and its worker threads use a decimal point in SQL even when Windows uses a decimal comma. The host reads the client's existing engine configuration and exits with the engine's result.
+
 Everything that belongs to a client stays in that client's folder.
 
 ## The agent loop

@@ -1,23 +1,64 @@
-# Prepares the folder a client's code runs from: shared Microsoft binaries plus the client's own build output.
+# Prepares the runtime from shared Microsoft binaries, client builds and their binary dependencies.
 #   .\prepare-runtime.ps1 -Client Contoso
 # Uses links, so it takes almost no space. Only the configuration files are private to the client.
-param([Parameter(Mandatory)][string]$Client)
+param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client)
 $ErrorActionPreference = 'Stop'
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 $clientDir = "$root\clients\$Client"
-$cfg = Get-Content "$clientDir\client.json" -Raw | ConvertFrom-Json
+$cfg = Get-Content -LiteralPath "$clientDir\client.json" -Raw | ConvertFrom-Json
+if ($cfg.version -isnot [string] -or $cfg.version -notmatch '^[0-9]+(\.[0-9]+)+$') { throw 'Invalid Dynamics version.' }
 $runtime = "$root\versions\$($cfg.version)\runtime"
-if (-not (Test-Path "$runtime\bin\SyncEngine.exe")) { throw "Runtime not found in $runtime. Run extract_runtime.py first." }
+if (-not (Test-Path -LiteralPath "$runtime\bin\SyncEngine.exe")) { throw "Runtime not found in $runtime. Run extract_runtime.py first." }
+$source = "$clientDir\build\source"
 $packages = "$clientDir\run\packages"
+function Assert-NoLink([string[]]$Paths) {
+    foreach ($path in $Paths) {
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link: $path" }
+    }
+}
+Assert-NoLink "$clientDir\build", $source, "$clientDir\run", $packages, "$packages\bin"
 New-Item -ItemType Directory -Force $packages | Out-Null
 
-# Junctions: remove them with "cmd /c rmdir", never with a recursive delete.
+# Remove junctions one by one, never with a recursive delete.
 $links = @{}
 foreach ($d in [IO.Directory]::GetDirectories($runtime)) { if ((Split-Path $d -Leaf) -ne 'bin') { $links[(Split-Path $d -Leaf)] = $d } }
-foreach ($p in $cfg.packages) { $links[$p] = "$clientDir\out\$p" }
-foreach ($name in $links.Keys) {
-    if (-not (Test-Path "$packages\$name")) { New-Item -ItemType Junction -Path "$packages\$name" -Value $links[$name] | Out-Null }
+$required = @{}
+$packageName = '^[A-Za-z0-9_-]+([. ][A-Za-z0-9_-]+)*$'
+foreach ($p in $cfg.packages) {
+    if ($p -isnot [string] -or $p -notmatch $packageName -or $p -eq 'bin') { throw "Invalid package name: $p" }
+    Assert-NoLink "$source\$p", "$source\$p\Descriptor"
+    $links[$p] = "$clientDir\out\$p"
+    foreach ($file in Get-ChildItem -LiteralPath "$source\$p\Descriptor" -Filter '*.xml' -File -Attributes !ReparsePoint) {
+        $model = ([xml](Get-Content -LiteralPath $file.FullName -Raw)).DocumentElement
+        foreach ($ref in $model.SelectNodes("*[local-name()='ModuleReferences']/*")) { $required[$ref.InnerText.Trim()] = $true }
+    }
 }
+
+# Use actual folders from the build copy, never a path supplied by a model.
+foreach ($folder in Get-ChildItem -LiteralPath $source -Directory -Attributes !ReparsePoint) {
+    $name = $folder.Name
+    if (-not $required[$name] -or $links.ContainsKey($name) -or $name -eq 'bin' -or $name -notmatch $packageName) { continue }
+    if (Test-Path -LiteralPath "$source\$name\Descriptor") { continue }
+    $bin = Get-Item -LiteralPath "$source\$name\bin" -ErrorAction SilentlyContinue
+    if (-not $bin -or ($bin.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+    $dll = Get-Item -LiteralPath "$($bin.FullName)\Dynamics.AX.$name.dll" -ErrorAction SilentlyContinue
+    if ($dll -is [IO.FileInfo] -and -not ($dll.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $links[$name] = $folder.FullName }
+}
+
+# Drop only our own obsolete dependency junctions, never their targets.
+foreach ($link in Get-ChildItem -LiteralPath $packages -Directory -Attributes ReparsePoint) {
+    $name = $link.Name
+    if ($link.LinkType -ne 'Junction' -or $name -notmatch $packageName -or $name -eq 'bin') { continue }
+    if (@($link.Target)[0] -eq "$source\$name" -and $links[$name] -ne "$source\$name") { [IO.Directory]::Delete($link.FullName) }
+}
+foreach ($name in $links.Keys) {
+    if (-not (Test-Path -LiteralPath "$packages\$name")) { New-Item -ItemType Junction -Path "$packages\$name" -Value $links[$name] | Out-Null }
+}
+$missing = $required.Keys | Where-Object {
+    $_ -match $packageName -and $_ -ne 'bin' -and -not (Test-Path -LiteralPath "$packages\$_")
+} | Sort-Object
+if ($missing) { Write-Warning "Missing runtime packages for $Client ($($missing -join ', '))" }
 
 # The programs read their settings from a file next to them, so "bin" is a folder of hard links with private .config files.
 Add-Type -Namespace Cockpit -Name Link -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool CreateHardLink(string link, string existing, IntPtr sa);'

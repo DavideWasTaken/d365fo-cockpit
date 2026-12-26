@@ -31,8 +31,10 @@ if ($needsDatabase) {
     if ($emptyZip.Count -ne 1) { throw "Expected one '*Version $Version Empty Data.zip' in $From, or that of an earlier version, found $($emptyZip.Count). Download it from LCS, Shared asset library, asset type Model." }
     if ($emptyZip[0].Name -notlike "*Version $Version Empty Data.zip") { Write-Host "Empty database: $($emptyZip[0].Name), because the one of $Version is not there" }
 }
-if (-not (Test-Path "$root\tools\bridge-$Version\D365MetadataBridge.exe") -and -not ((Get-Command dotnet -ErrorAction SilentlyContinue) -and (dotnet --list-sdks))) {
-    throw 'Install the .NET SDK 8 or later first: winget install --exact --id Microsoft.DotNet.SDK.8'
+$needsBridge = -not (Test-Path "$root\tools\bridge-$Version\D365MetadataBridge.exe")
+if ($needsBridge) {
+    . "$PSScriptRoot\dotnet-sdk.ps1"
+    $dotnet = Find-DotnetSdk -Required
 }
 function Invoke-Extract([string]$Script, [string]$Target) {
     New-Item -ItemType Directory -Force $Target | Out-Null
@@ -71,5 +73,5 @@ if ($needsDatabase) {
     [IO.Compression.ZipFile]::ExtractToDirectory($emptyZip[0].FullName, $partial)
     Rename-Item $partial 'empty-database'
 }
-if (-not (Test-Path "$root\tools\bridge-$Version\D365MetadataBridge.exe")) { & "$PSScriptRoot\build-bridge.ps1" -Version $Version }
+if ($needsBridge) { & "$PSScriptRoot\build-bridge.ps1" -Version $Version -Dotnet $dotnet }
 Write-Host "Version $Version ready in $dir"

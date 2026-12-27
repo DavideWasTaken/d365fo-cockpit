@@ -1,9 +1,9 @@
 # Run with Windows PowerShell 5.1. All files and links belong to a temporary fixture.
 $ErrorActionPreference = 'Stop'
-$prepare = "$PSScriptRoot\..\scripts\prepare-runtime.ps1"
 . "$PSScriptRoot\..\scripts\client-environment.ps1"
 $savedRoot = $env:D365_ROOT
 $fixture = Join-Path ([IO.Path]::GetTempPath()) "cockpit-$([guid]::NewGuid())"
+$prepare = "$fixture\scripts\prepare-runtime.ps1"
 $runtime = "$fixture\versions\10.0.1\runtime"
 $client = "$fixture\clients\Example"
 $source = "$client\build\source"
@@ -21,14 +21,32 @@ function Assert-Junction([string]$Name, [string]$Target) {
 
 try {
     $env:D365_ROOT = $fixture
-    New-Item -ItemType Directory -Path "$runtime\bin", "$runtime\Standard", "$client\out\Addon", "$source\Addon\Descriptor" | Out-Null
+    New-Item -ItemType Directory -Path "$fixture\scripts", "$runtime\bin", "$runtime\Standard", "$client\out\Addon", "$source\Addon\Descriptor" | Out-Null
+    Copy-Item -LiteralPath "$PSScriptRoot\..\scripts\prepare-runtime.ps1" -Destination $prepare
+    # Replace only the Microsoft metadata reader. Fail fast if a cycle revisits a package.
+    @'
+$readBins = @{}
+function Get-BinaryReferences([string]$Bin) {
+    $package = [IO.Directory]::GetParent($Bin).Name
+    if ($readBins[$package]) { throw "Read $package twice." }
+    $readBins[$package] = $true
+    switch ($package) {
+        'Vendor' { 'Support'; 'Vendor\..\Unrelated'; '..\Escape'; 'bin' }
+        'Support' { 'Nested' }
+        'Nested' { 'Support'; 'MissingNested' }
+        'Unrelated' { throw 'Read an unrelated package.' }
+    }
+}
+'@ | Set-Content -LiteralPath "$fixture\scripts\binary-references.ps1"
     [IO.File]::WriteAllText("$runtime\bin\SyncEngine.exe", 'fixture')
     $config = '{"version":"10.0.1","packages":["Addon"],"readOnly":[]}'
     [IO.File]::WriteAllText("$client\client.json", $config)
-    foreach ($name in 'Standard', 'Vendor', 'Vendor Suite', 'Unrelated', 'SourceOnly', 'bin') {
+    foreach ($name in 'Standard', 'Vendor', 'Vendor Suite', 'Support', 'Nested', 'Unrelated', 'SourceOnly', 'bin') {
         New-Item -ItemType Directory -Path "$source\$name\bin" | Out-Null
         [IO.File]::WriteAllText("$source\$name\bin\Dynamics.AX.$name.dll", 'fixture')
     }
+    New-Item -ItemType Directory -Path "$client\build\Escape\bin" | Out-Null
+    [IO.File]::WriteAllText("$client\build\Escape\bin\Dynamics.AX.Escape.dll", 'fixture')
     New-Item -ItemType Directory -Path "$source\SourceOnly\Descriptor" | Out-Null
     New-Item -ItemType Directory -Path "$fixture\Redirected\bin" | Out-Null
     [IO.File]::WriteAllText("$fixture\Redirected\bin\Dynamics.AX.Redirected.dll", 'fixture')
@@ -49,10 +67,14 @@ try {
     if ("$report" -notmatch 'Missing runtime packages.*TestEssentials') { throw 'Missing dependencies were not reported.' }
     Invoke-Preparation
     Assert-Junction Vendor "$source\Vendor"
+    Assert-Junction Support "$source\Support"
+    Assert-Junction Nested "$source\Nested"
+    if ("$report" -notmatch 'Missing runtime packages.*MissingNested') { throw 'Missing transitive dependency not reported.' }
+    if (Test-Path -LiteralPath "$client\run\Escape") { throw 'Dependency escaped the runtime packages folder.' }
     Assert-Junction 'Vendor Suite' "$source\Vendor Suite"
     Assert-Junction Standard "$runtime\Standard"
     Assert-Junction Addon "$client\out\Addon"
-    foreach ($name in 'Unrelated', 'SourceOnly', 'TestEssentials', 'Redirected') {
+    foreach ($name in 'Unrelated', 'SourceOnly', 'TestEssentials', 'Redirected', 'Escape', 'MissingNested') {
         if (Test-Path -LiteralPath "$packages\$name") { throw "Unexpected runtime package $name." }
     }
     if ((Get-Item -LiteralPath "$packages\bin").LinkType) { throw 'The private bin folder must stay private.' }
@@ -62,8 +84,10 @@ try {
     [IO.File]::WriteAllText($descriptor, '<AxModelInfo/>')
     Invoke-Preparation
     Assert-Junction 'Vendor Suite' "$source\Vendor Suite"
-    if (Test-Path -LiteralPath "$packages\Vendor") { throw 'Obsolete dependency still linked.' }
-    if (-not (Test-Path -LiteralPath "$source\Vendor\bin\Dynamics.AX.Vendor.dll")) { throw 'Dependency was deleted.' }
+    foreach ($name in 'Vendor', 'Support', 'Nested') {
+        if (Test-Path -LiteralPath "$packages\$name") { throw "Obsolete dependency $name still linked." }
+        if (-not (Test-Path -LiteralPath "$source\$name\bin\Dynamics.AX.$name.dll")) { throw "Dependency $name was deleted." }
+    }
     Assert-Junction Other "$source\Unrelated"
 
     if ((Resolve-Path -LiteralPath "$source\Addon\Descriptor").Path -ne "$source\Addon\Descriptor") { throw 'Unexpected fixture path.' }

@@ -46,6 +46,22 @@ if ($Changed) {
     if (-not $Packages) { Write-Host "$Client : nothing changed since the last good build" }
 }
 
+# The best practice checker reads these files from CompilerMetadata, even on a fresh build.
+$static = "$refs\runtime\StaticMetadata"
+if ($Packages -and (Test-Path -LiteralPath $static -PathType Container)) {
+    $target = "$out\StaticMetadata"
+    $files = 'AxView.md', 'AxTable.md', 'AxEnum.md', 'AxEdt.md', 'AxClass.md'
+    foreach ($path in @($clientDir, $out, $target, $static) + @($files | ForEach-Object { "$target\$_" })) {
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link: $path" }
+    }
+    foreach ($name in $files) {
+        if ([IO.File]::Exists("$target\$name") -or -not [IO.File]::Exists("$static\$name")) { continue }
+        [IO.Directory]::CreateDirectory($target) | Out-Null
+        [IO.File]::Copy("$static\$name", "$target\$name", $false)
+    }
+}
+
 $number = 0
 foreach ($p in $Packages) {
     $number++

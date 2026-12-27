@@ -8,6 +8,8 @@ $clientDir = "$root\clients\$Client"
 $cfg = Get-Content -LiteralPath "$clientDir\client.json" -Raw | ConvertFrom-Json
 if ($cfg.version -isnot [string] -or $cfg.version -notmatch '^[0-9]+(\.[0-9]+)+$') { throw 'Invalid Dynamics version.' }
 $runtime = "$root\versions\$($cfg.version)\runtime"
+$compiler = "$root\versions\$($cfg.version)\Microsoft.Dynamics.AX.Platform.CompilerPackage"
+. "$PSScriptRoot\binary-references.ps1"
 if (-not (Test-Path -LiteralPath "$runtime\bin\SyncEngine.exe")) { throw "Runtime not found in $runtime. Run extract_runtime.py first." }
 $source = "$clientDir\build\source"
 $packages = "$clientDir\run\packages"
@@ -36,14 +38,29 @@ foreach ($p in $cfg.packages) {
 }
 
 # Use actual folders from the build copy, never a path supplied by a model.
+$candidates = @{}
 foreach ($folder in Get-ChildItem -LiteralPath $source -Directory -Attributes !ReparsePoint) {
     $name = $folder.Name
-    if (-not $required[$name] -or $links.ContainsKey($name) -or $name -eq 'bin' -or $name -notmatch $packageName) { continue }
+    if ($links.ContainsKey($name) -or $name -eq 'bin' -or $name -notmatch $packageName) { continue }
     if (Test-Path -LiteralPath "$source\$name\Descriptor") { continue }
     $bin = Get-Item -LiteralPath "$source\$name\bin" -ErrorAction SilentlyContinue
     if (-not $bin -or ($bin.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
     $dll = Get-Item -LiteralPath "$($bin.FullName)\Dynamics.AX.$name.dll" -ErrorAction SilentlyContinue
-    if ($dll -is [IO.FileInfo] -and -not ($dll.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $links[$name] = $folder.FullName }
+    if ($dll -is [IO.FileInfo] -and -not ($dll.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $candidates[$name] = $folder }
+}
+
+# Binary packages can themselves depend on other binary packages. Follow each edge
+# from a selected package and visit each dependency once, even in a cycle.
+$pending = [Collections.Generic.Queue[string]]::new([string[]]$required.Keys)
+while ($pending.Count) {
+    $folder = $candidates[$pending.Dequeue()]
+    if (-not $folder) { continue }
+    $links[$folder.Name] = $folder.FullName
+    foreach ($name in Get-BinaryReferences "$($folder.FullName)\bin") {
+        if ($name -isnot [string] -or $name -notmatch $packageName -or $name -eq 'bin' -or $required.ContainsKey($name)) { continue }
+        $required[$name] = $true
+        $pending.Enqueue($name)
+    }
 }
 
 # Drop only our own obsolete dependency junctions, never their targets.

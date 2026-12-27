@@ -18,22 +18,62 @@ try {
         Set-Content -LiteralPath "$folder\Model.xml" "<AxModelInfo><Name>$name</Name></AxModelInfo>"
     }
 
-    # vswhere points to itself. As MSBuild it only needs to return success.
+    # vswhere points to itself. As MSBuild it checks the metadata before compiling.
     Add-Type -OutputAssembly "$installer\vswhere.exe" -OutputType ConsoleApplication -TypeDefinition @'
+using System;
+using System.IO;
 class FakeBuild {
     static void Main(string[] args) {
-        if (args[0] == "-products") System.Console.WriteLine(typeof(FakeBuild).Assembly.Location);
+        if (args[0] == "-products") Console.WriteLine(typeof(FakeBuild).Assembly.Location);
+        const string prefix = "/p:CompilerMetadata=";
+        foreach (var arg in args) {
+            if (!arg.StartsWith(prefix)) continue;
+            var source = Path.Combine(Environment.GetEnvironmentVariable("D365_ROOT"), @"versions\10.0.1\runtime\StaticMetadata");
+            if (Directory.Exists(source) && !File.Exists(Path.Combine(arg.Substring(prefix.Length), @"StaticMetadata\AxView.md")))
+                Environment.Exit(1);
+        }
     }
 }
 '@
     & powershell.exe -NoProfile -File "$scripts\build.ps1" -Client Example -Packages Base | Out-Null
     if ($LASTEXITCODE) { throw 'Fixture build failed.' }
+    $runtimeMetadata = "$version\runtime\StaticMetadata"
+    $compiledMetadata = "$client\out\StaticMetadata"
+    if (Test-Path -LiteralPath $compiledMetadata) { throw 'Unexpected metadata without a runtime.' }
+    New-Item -ItemType Directory -Path $runtimeMetadata | Out-Null
+    $types = 'AxView', 'AxTable', 'AxEnum', 'AxEdt', 'AxClass'
+    foreach ($type in $types + 'Unrelated') { Set-Content -LiteralPath "$runtimeMetadata\$type.md" "runtime $type" }
     $build = & powershell.exe -NoProfile -File "$scripts\build.ps1" -Client Example -Changed
+    if ($LASTEXITCODE) { throw "AxView.md missing at compile time. $build" }
+    foreach ($type in $types) {
+        if ((Get-Content -LiteralPath "$compiledMetadata\$type.md") -ne "runtime $type") { throw "Missing $type metadata." }
+    }
+    if (Test-Path -LiteralPath "$compiledMetadata\Unrelated.md") { throw 'Copied unrelated metadata.' }
     if ($LASTEXITCODE -or "$build" -notmatch '\[Package 1/2\] Compiling Shop .*Shop : ok.*\[Package 2/2\] Compiling Shipping .*Shipping : ok') {
         throw "Expected progress before each changed package only. $build"
     }
     $unchanged = & powershell.exe -NoProfile -File "$scripts\build.ps1" -Client Example -Changed
     if ($LASTEXITCODE -or "$unchanged" -match '\[Package ' -or "$unchanged" -notmatch 'nothing changed') { throw "Unexpected rebuild. $unchanged" }
+
+    Set-Content -LiteralPath "$compiledMetadata\AxEnum.md" 'existing'
+    Remove-Item -LiteralPath "$compiledMetadata\AxView.md"
+    & powershell.exe -NoProfile -File "$scripts\build.ps1" -Client Example -Packages Shop | Out-Null
+    if ($LASTEXITCODE -or (Get-Content -LiteralPath "$compiledMetadata\AxEnum.md") -ne 'existing') { throw 'Existing metadata was replaced or missing files were not restored.' }
+    if ((Get-Content -LiteralPath "$runtimeMetadata\AxEnum.md") -ne 'runtime AxEnum') { throw 'Shared runtime changed.' }
+
+    $redirect = "$fixture\Redirected"
+    New-Item -ItemType Directory -Path $redirect | Out-Null
+    foreach ($path in "$compiledMetadata\AxView.md", $compiledMetadata, "$client\out") {
+        Rename-Item -LiteralPath $path -NewName ((Split-Path -Leaf $path) + '.saved')
+        New-Item -ItemType Junction -Path $path -Value $redirect | Out-Null
+        try {
+            try { & "$scripts\build.ps1" -Client Example -Packages Shop 6>$null; throw 'Accepted a redirected path.' }
+            catch { if ($_.Exception.Message -notmatch 'Unexpected link') { throw } }
+        } finally {
+            [IO.Directory]::Delete($path)
+        }
+    }
+    if (Get-ChildItem -LiteralPath $redirect -Force) { throw 'Wrote through a redirected path.' }
 
     Copy-Item -LiteralPath "$scripts\prepare-client.ps1" -Destination "$fixture\scripts"
     foreach ($name in 'build', 'prepare-runtime', 'sync-database', 'prepare-mcp', 'prepare-references', 'run-tests') {

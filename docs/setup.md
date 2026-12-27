@@ -73,6 +73,8 @@ Use `progress` while `prepare_client` runs. The phase count reflects whether a r
 
 During indexing, Cockpit checks the package descriptors against the index. It retries missing models individually, including those that contain only extensions. Check the final report for models that still need attention.
 
+For best practice checks, the build copies missing static metadata from the matching Dynamics runtime into the client's build output. Runtime preparation also follows dependencies between binary packages. It reads `ModuleReferences` from the source descriptors and from `*_ModelInfo.md` files in the build copy. Keep binary-only packages out of the list of packages to compile.
+
 ### Manage the Azure DevOps connection
 
 Sign in once per client, including clients set up before this feature. Use the account for that organization in Microsoft's browser window. Cockpit verifies the Azure DevOps identity and TFVC read access before saving the association. Only use `.\scripts\sign-in.ps1 -Client Contoso -SwitchAccount` or `switchAccount: true` in the MCP to deliberately change accounts. A failed attempt leaves the previous profile active.

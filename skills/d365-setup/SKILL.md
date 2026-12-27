@@ -48,13 +48,15 @@ Ask in one message for what is missing: the name, the exact Dynamics version, th
 1. `add_client`. If the version is missing it lists the files to download.
 2. `sign_in_azure_devops` saves a Microsoft sign-in for this client and its branches. Existing clients also need to sign in once after upgrading. Tell the user to choose this client's account in the browser if prompted. Normal operations try silent renewal. Only use `switchAccount: true` when the user explicitly requests a change of account. Never request credentials or read the Azure CLI cache.
 3. If the user does not know the branch, find it with `browse_azure_devops`: it is the folder that contains `Metadata`. If there are several, ask which one is for development, and whether the user also does the merges into the next one, such as UAT. Development alone is the normal case.
-4. `get_latest` with the branch and `preview`. Tell the user that it creates a private workspace named `cockpit-<client>` on the server, which the administrators can see. Then `get_latest` without preview.
+4. Tell the user that the first preview creates a private workspace named `cockpit-<client>` on the server, which the administrators can see. Call `get_latest` with the branch and `preview`. For a version check, call `check_client_version` once the branch is linked. Then call `get_latest` without preview.
 5. `set_packages` without packages lists what is there, in order. Propose which ones are third-party from publisher and layer, and let the user confirm. Then call it again with the choice.
-6. `prepare_client`, 10 to 20 minutes the first time. It links binary-only dependencies declared in `ModuleReferences` automatically. Keep those out of `set_packages`. If it reports missing runtime packages, check the source download and package selection.
+6. `prepare_client`. Call `progress` during long runs. Report the phase, current package and count when available. It links binary-only dependencies declared in `ModuleReferences` automatically. Keep those out of `set_packages`. If it reports missing runtime packages, check the source download and package selection. Check the index report for any unresolved models.
 7. Only if the user does the merges: `add_branch` for the other branch, then `get_latest` and `prepare_client` on the new name. It can also be added later. It takes its own folder and local database.
 8. `open_client`, when the user wants to start. It inspects the active writable model and reports naming conventions. Leave undecided rules for the first creation that needs them.
 
 ## 4. Update a client
+
+For version questions use `check_client_version`. Report the configured branch, successful build date and package differences. Keep evidence for other branches separate. If the build is old or the evidence incomplete, say so. A build does not establish what is deployed. Only switch versions at the user's request.
 
 `get_latest` with `preview`, show it, then without it, then `prepare_client`. If conflicts are reported, show them and stop: the user resolves them.
 

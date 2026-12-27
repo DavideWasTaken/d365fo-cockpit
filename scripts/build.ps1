@@ -46,7 +46,10 @@ if ($Changed) {
     if (-not $Packages) { Write-Host "$Client : nothing changed since the last good build" }
 }
 
+$number = 0
 foreach ($p in $Packages) {
+    $number++
+    Write-Host "[Package $number/$($Packages.Count)] Compiling $p"
     $descriptor = Get-ChildItem "$meta\$p\Descriptor\*.xml" -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $descriptor) { throw "Descriptor of $p not found in $source\$p\Descriptor." }
     $model = ([xml](Get-Content $descriptor.FullName -Raw)).AxModelInfo.Name

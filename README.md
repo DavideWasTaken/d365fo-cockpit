@@ -73,13 +73,15 @@ What stays with you: downloading Microsoft's files from LCS, accepting licenses,
 
 Say it in your own words, in any conversation:
 
-> Add Contoso from dev.azure.com/contoso. Use the Dynamics version from its latest successful build.
+> Check whether Contoso's local Dynamics packages match the last successful build of its development branch. Show me the date and how UAT compares.
 
 > On Contoso, what happens when a sales order is confirmed? Which part is custom?
 
 > On Contoso, users see "Enter the risk notes" when they save a customer. Where does it come from, and why?
 
 > Get the latest source of Contoso and tell me what changed.
+
+> Which package is compiling, and how many steps are left?
 
 > Try the next Dynamics release on a copy of Contoso and tell me what breaks.
 

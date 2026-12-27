@@ -77,10 +77,19 @@ if (-not $writable) { throw "Every package of $Client is read-only." }
 # A package can hold several models, with names of their own, and the index goes by model.
 function Get-Models([string[]]$Packages) {
     foreach ($p in $Packages) {
-        Get-ChildItem "$clientDir\src\Metadata\$p\Descriptor\*.xml" | ForEach-Object { ([xml](Get-Content -LiteralPath $_.FullName -Raw)).AxModelInfo.Name }
+        $descriptors = @(Get-ChildItem -LiteralPath "$clientDir\src\Metadata\$p\Descriptor" -Filter '*.xml' -File)
+        if (-not $descriptors) { throw "$p has no model descriptor." }
+        foreach ($file in $descriptors) {
+            $model = ([xml][IO.File]::ReadAllText($file.FullName)).AxModelInfo.Name
+            if (-not $model -or $model -in '.', '..' -or $model.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0) {
+                throw "Invalid model name in $($file.FullName)."
+            }
+            [pscustomobject]@{ package = $p; model = $model }
+        }
     }
 }
-$writableModels = @(Get-Models $writable)
+$models = @(Get-Models $cfg.packages)
+$writableModels = @($models | Where-Object { $_.package -in $writable } | ForEach-Object model)
 if (-not $writableModels) { throw "$Client : no model descriptor in $($writable -join ', ')." }
 
 # A new label goes into every language the client already has.
@@ -91,7 +100,7 @@ $start = Get-Date
 $dir = "$clientDir\mcp"
 Update-PackagesFolder "$clientDir\PackagesLocalDirectory"
 Write-Config $dir "$clientDir\PackagesLocalDirectory" 'custom' @{
-    packages  = @(@($cfg.packages) + @(Get-Models $cfg.packages) | Select-Object -Unique)
+    packages  = @(@($cfg.packages) + @($models.model) | Select-Object -Unique)
     languages = @($languages)
     server    = @{ port = $cfg.mcpPort; host = '127.0.0.1' }
     workspace = @{ modelName = $writableModels[-1]; models = $writableModels }   # the only models the server may write to
@@ -100,4 +109,7 @@ Write-Config $dir "$clientDir\PackagesLocalDirectory" 'custom' @{
 try { Remove-Item "$dir\data\*.db*" } catch { throw "The index of $Client is in use. Another conversation has this client open: close it first." }
 Copy-Item "$standardIndex\data\*.db" "$dir\data" -Force
 Invoke-Index $dir
+$OutputEncoding = [Text.UTF8Encoding]::new($false)
+ConvertTo-Json -InputObject $models -Compress | & $node --disable-warning=ExperimentalWarning "$PSScriptRoot\..\mcp\repair-index.mjs"
+if ($LASTEXITCODE -ne 0) { throw "$Client : X++ index verification failed." }
 Write-Host "$Client : index ready in $([int]((Get-Date) - $start).TotalSeconds) s"

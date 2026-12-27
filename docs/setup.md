@@ -50,6 +50,7 @@ For Azure DevOps Services, install [Azure CLI for Windows](https://learn.microso
 .\scripts\sign-in.ps1 -Client Contoso
 .\scripts\browse-source.ps1 -Client Contoso -Path '$/ERP'
 .\scripts\get-latest.ps1 -Client Contoso -Branch '$/ERP/Trunk/Main' -Preview
+.\scripts\check-client-version.ps1 -Client Contoso
 .\scripts\get-latest.ps1 -Client Contoso
 .\scripts\set-packages.ps1 -Client Contoso
 .\scripts\set-packages.ps1 -Client Contoso -Packages ContosoBase,ContosoExt,IsvTool -ReadOnly IsvTool
@@ -58,6 +59,20 @@ For Azure DevOps Services, install [Azure CLI for Windows](https://learn.microso
 
 The first `get-latest.ps1` creates a private workspace named `cockpit-Contoso` on the server, which its administrators can see. `set-packages.ps1` without packages lists what the source contains.
 
+### Verify the build before choosing a version
+
+After the branch is linked, run `check_client_version` or the PowerShell command above. Compare the date and branch of the last successful build with the intended development target. The check reads the versions of the compiler, platform and three application packages from NuGet logs and compares them with the local packages. It leaves the client configuration unchanged.
+
+A branch can have several pipelines. A recent UAT build may use a different release from the scheduled development build. If the branch is missing, the log is unavailable or the last run is old, confirm the intended target with the team. A successful build alone cannot establish the version deployed to production.
+
+### Follow preparation
+
+Use `progress` while `prepare_client` runs. The phase count reflects whether a runtime is installed. The package count covers the current build, so an incremental run can have fewer packages than the client configuration.
+
+During indexing, Cockpit checks the package descriptors against the index. It retries missing models individually, including those that contain only extensions. Check the final report for models that still need attention.
+
+### Manage the Azure DevOps connection
+
 Sign in once per client, including clients set up before this feature. Use the account for that organization in Microsoft's browser window. Cockpit verifies the Azure DevOps identity and TFVC read access before saving the association. Only use `.\scripts\sign-in.ps1 -Client Contoso -SwitchAccount` or `switchAccount: true` in the MCP to deliberately change accounts. A failed attempt leaves the previous profile active.
 
 The profile lives under `%LOCALAPPDATA%\D365FO-Cockpit\AzureDevOps` for the current Windows user. Each client has its own Azure CLI configuration directory, even when two clients share an organization. Branches of the same client share the profile. The local `account.json` identifies the organization, tenant, account and active profile. Azure CLI manages its [encrypted MSAL cache on Windows](https://learn.microsoft.com/cli/azure/msal-based-azure-cli). Keep this directory private. Cockpit leaves your default Azure CLI configuration alone.
@@ -65,6 +80,8 @@ The profile lives under `%LOCALAPPDATA%\D365FO-Cockpit\AzureDevOps` for the curr
 The MCP `status` tool attempts silent renewal, checks the saved identity and reads the configured TFVC branch, or the root until you choose a branch. It never prompts. Read access alone does not establish check-in rights. Use `localOnly: true` to check just the PC. If Microsoft requires another sign-in or MFA, only the affected client needs attention.
 
 If you see `CHECK`, you can still work locally. For an authentication error, use `sign_in_azure_devops` for the affected client and repeat `status`. For a permissions error, verify the account and its access to the branch. A network failure leaves access unverified.
+
+### Optional merge branches
 
 **Only if you also do the merges**, add the other branch as a second working copy. Without it, the client simply has its development branch:
 

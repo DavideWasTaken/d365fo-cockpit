@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { startJob, readJob } from './jobs.mjs';
 import { selectNaming, checkCreation } from './naming.mjs';
 
-const identity = { name: 'd365fo-cockpit', version: '1.2.0' };
+const identity = { name: 'd365fo-cockpit', version: '1.3.0' };
 const root = process.env.D365_ROOT || 'C:\\D365';
 const d365fo = path.join(root, 'tools', 'mcp', 'node_modules', 'd365fo-mcp', 'dist', 'index.js');
 const sdk = createRequire(d365fo);   // the MCP library comes with d365fo-mcp
@@ -175,6 +175,12 @@ const tools = [
         description: 'Checks local setup, silently renews saved Azure DevOps sessions when possible and verifies each client account and TFVC read access. CHECK means access needs attention and local work can continue.',
         input: { localOnly: flag('Check local setup without contacting Azure DevOps') },
         run: ({ localOnly }) => startJob('status', [{ script: 'check-setup', values: { LocalOnly: localOnly === true } }]),
+    },
+    {
+        name: 'check_client_version', readOnly: true,
+        description: 'Compare local Dynamics NuGet packages with successful Azure DevOps builds. Shows branch mappings and build dates. A build does not prove which version is deployed.',
+        input: { client: clientInput }, required: ['client'],
+        run: ({ client }) => startJob('version check', [{ script: 'check-client-version', values: { Client: findClient(client) } }]),
     },
     {
         name: 'install_sql',
@@ -403,7 +409,7 @@ const tools = [
     },
     {
         name: 'progress', readOnly: true,
-        description: 'Waits for the running job, up to 90 seconds, and returns its output.',
+        description: 'Waits up to 90 seconds for the running job. During client preparation, reports the current phase and package counts.',
         run: () => readJob(),
     },
 ];
@@ -418,6 +424,7 @@ const server = new Server(identity, {
     instructions: `Dynamics 365 F&O (X++) development for several clients on this PC. Clients now: ${clientNames().join(', ') || 'none'}.
 When the user names a client and asks for a change, call open_client, then follow the xpp-change skill. The X++ tools, such as search, work only after open_client. To move changes between branches, such as development and UAT, follow the merge-branches skill.
 For a new PC, a new Dynamics version or a new client, follow the d365-setup skill and start from status.
+Use check_client_version to compare local packages with Azure DevOps builds for a linked client.
 A tool that says "still running" goes on by itself: tell the user and call progress.`,
 });
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [...tools.map(definition), ...(open ? xppTools : await toolsBeforeOpening())] }));

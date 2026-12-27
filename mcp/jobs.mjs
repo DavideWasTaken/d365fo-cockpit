@@ -44,8 +44,18 @@ export async function readJob() {
     let timer;
     await Promise.race([current.finished, new Promise((r) => { timer = setTimeout(r, waitMs); })]);
     clearTimeout(timer);
-    const lines = current.output.replace(/\r/g, '').trimEnd().split('\n');
-    const output = (lines.length > 200 ? ['...', ...lines.slice(-200)] : lines).join('\n');
+    // Keep progress visible even when the current step has printed hundreds of lines.
+    // Progress markers never take space away from the final diagnostics.
+    let phase, pkg;
+    const lines = current.output.replace(/\r/g, '').trimEnd().split('\n').filter(line => {
+        if (/^\[Phase \d+\/\d+\] /.test(line)) { phase = line; pkg = undefined; return false; }
+        if (/^\[Package \d+\/\d+\] /.test(line)) { pkg = line; return false; }
+        if (pkg && line.includes(' : ok,')) pkg = undefined;
+        return true;
+    });
+    const progress = current.done && !current.failed ? [] : [phase, pkg].filter(Boolean);
+    const limit = !current.done && progress.length ? 8 : 200;
+    const output = [...progress, ...(lines.length > limit ? ['...'] : []), ...lines.slice(-limit)].join('\n');
     const seconds = Math.round((Date.now() - current.started) / 1000);
     if (!current.done) return { text: `${output}\n\n"${current.name}" is still running after ${seconds} s. Tell the user, then call progress.` };
     return { text: `${output}\n\n"${current.name}" ${current.failed ? 'FAILED' : 'finished'} after ${seconds} s.`, failed: current.failed };

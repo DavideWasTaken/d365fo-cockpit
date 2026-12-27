@@ -34,7 +34,7 @@ In detail:
 
 ## Ask about Azure DevOps
 
-Once you sign in for a client, you can investigate a task in the same chat you use for X++. Cockpit uses the Azure DevOps account linked to that client on your PC.
+You can ask the assistant to do the same work you do in the Azure DevOps web portal when Cockpit or the Azure DevOps API supports the action. It works from your PC using the account you linked to that client. **The same account permissions apply in chat and in the portal.** For example, if you cannot see a task in the portal, the assistant cannot read it with that account either.
 
 | Try asking | How it works |
 |---|---|
@@ -42,7 +42,7 @@ Once you sign in for a client, you can investigate a task in the same chat you u
 | “Run our saved query ‘Order review’. Which tasks changed this week?” | The assistant can use the Azure DevOps REST API to run a saved query or write a [WIQL query](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1). |
 | “Did changeset 1234 address the issue in task 567? Compare the code before and after.” | Through the API, the assistant can read the task and comments, check [TFVC changeset links](https://learn.microsoft.com/en-us/rest/api/azure/devops/tfvc/changesets/get?view=azure-devops-rest-7.1) and compare file revisions. |
 
-These examples use fictitious names and IDs. The last two require access to Cockpit’s local PowerShell scripts and the API beyond the built-in MCP commands. Results depend on your project permissions and the records available. Check-ins still require your approval.
+These examples use fictitious names and IDs. The last two require access to Cockpit’s local PowerShell scripts and the API beyond the built-in MCP commands. Check-ins still require your approval.
 
 ## Install it
 

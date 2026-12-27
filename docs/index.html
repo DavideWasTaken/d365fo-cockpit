@@ -48,6 +48,12 @@ section > .wrap > p { max-width:62ch; color:var(--soft); margin-top:.9rem }
 .gains { display:grid; grid-template-columns:repeat(3,1fr); gap:2.8rem 3rem; margin-top:3rem }
 .gains svg { width:52px; height:52px; margin-bottom:.9rem; display:block }
 .gains p { color:var(--soft); margin-top:.35rem; font-size:1.02rem }
+.devops { display:grid; grid-template-columns:1fr 1.24fr; gap:4rem; margin-top:3.5rem; border-top:1px solid var(--line); padding-top:3.5rem; scroll-margin-top:1rem }
+.devops p { color:var(--soft); margin:.9rem 0 }
+.devops dl { padding-left:1.4rem; border-left:3px solid var(--accent) }
+.devops dt { font-weight:600 }
+.devops dd { color:var(--soft); font-size:1.02rem; margin-top:.25rem }
+.devops dd + dt { margin-top:1.1rem }
 .i { fill:none; stroke:var(--ink); stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round } .o { fill:var(--accent) } .os { stroke:var(--accent) }
 .stackbg { background:var(--card); border-block:1px solid var(--line) }
 .stack { margin-top:3rem; display:grid; grid-template-columns:repeat(3,1fr); gap:1.1rem; align-items:end }
@@ -73,13 +79,14 @@ th,td { text-align:left; padding:.7rem 0; border-bottom:1px solid var(--line); f
 .facts ul { padding-left:1.1rem; margin-top:1.4rem } .facts li { margin-bottom:.6rem } .facts li::marker { color:var(--accent) }
 footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-size:1rem } footer a { color:#fff } footer p + p { margin-top:.6rem }
 @media (max-width:860px) { .hero,.facts,.shots { grid-template-columns:minmax(0,1fr); gap:2.8rem } .who { grid-template-columns:minmax(0,1fr) } .hero { padding:2.5rem 0 4rem } .gains { grid-template-columns:1fr 1fr } section { padding:4rem 0 } .top nav a:not(.brand):not(.keep) { display:none } }
+@media (max-width:860px) { .devops { grid-template-columns:minmax(0,1fr); gap:1.6rem; padding-top:2.5rem; margin-top:2.5rem } }
 @media (max-width:600px) { .who,.gains,.stack { grid-template-columns:minmax(0,1fr) } .run li { grid-template-columns:1fr; gap:0 } pre { padding-top:3.4rem; padding-right:1.2rem } }
 @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto } }
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <nav aria-label="Main"><a class="brand" href="#"><img src="img/logo.svg" alt="">D365FO Cockpit</a><a href="#how">How it works</a><a href="#facts">Times and requirements</a><a class="keep" href="#install">Install</a><a class="keep" href="https://github.com/DavideWasTaken/d365fo-cockpit">GitHub</a></nav>
+  <nav aria-label="Main"><a class="brand" href="#"><img src="img/logo.svg" alt="">D365FO Cockpit</a><a href="#devops">Azure DevOps</a><a href="#how">How it works</a><a href="#facts">Times and requirements</a><a class="keep" href="#install">Install</a><a class="keep" href="https://github.com/DavideWasTaken/d365fo-cockpit">GitHub</a></nav>
   <div class="hero">
     <div>
       <h1>All your Dynamics 365 F&amp;O clients on one PC. No VM.</h1>
@@ -115,6 +122,21 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
     <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="5" y="8" width="42" height="35" rx="4"/><path class="i" d="M5 17h42"/><circle class="o" cx="11.500" cy="12.500" r="2"/><path class="i os" d="M23 24l12 5-5 2.300-2.300 5z"/></svg><h3>Tried in Dynamics</h3><p>Build, X++ tests, and the changed form opened in Chrome as a user would.</p></div>
     <div><svg viewBox="0 0 52 52" aria-hidden="true"><path class="i" d="M12 6h20l9 9v31H12z"/><path class="i" d="M32 6v9h9"/><path class="i os" d="M19 30l5 5 10-10.500"/></svg><h3>You decide the check-in</h3><p>You see the files and the comment first. It associates or resolves the work item, and can merge to the next branch, such as UAT.</p></div>
     <div><svg viewBox="0 0 52 52" aria-hidden="true"><path class="i" d="M8 38h36M8 45h36"/><path class="i os" d="M26 31V8M17 17l9-9 9 9"/></svg><h3>See what an update breaks</h3><p>The client's code is built on the new version, on a copy. In minutes you have the exact errors and a proposed fix for each.</p></div>
+  </div>
+  <div class="devops" id="devops">
+    <div>
+      <h2>Ask about Azure DevOps</h2>
+      <p>Follow a task from the first comment to the code that changed, all in the same chat. Cockpit uses the account you linked to the client on your PC, with that account’s project permissions.</p>
+      <a href="https://github.com/DavideWasTaken/d365fo-cockpit#ask-about-azure-devops">See how the examples work</a>
+    </div>
+    <dl>
+      <dt>“Which open work items are assigned to me?”</dt>
+      <dd>The built-in MCP tool lists up to 30, most recently updated first.</dd>
+      <dt>“Run ‘Order review’ and show me what changed this week.”</dt>
+      <dd>With local PowerShell access, the assistant can run saved or custom queries through the Azure DevOps API.</dd>
+      <dt>“Did changeset 1234 fix the issue in task 567?”</dt>
+      <dd>Through the same API, the assistant can read comments, check links and compare TFVC file revisions.</dd>
+    </dl>
   </div>
 </div></section>
 

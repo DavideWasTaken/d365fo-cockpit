@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/Claude_Code_|_Codex-plugin-ff7a29" alt="Plugin for Claude Code and Codex">
 </p>
 
-<p align="center"><a href="https://davidewastaken.github.io/d365fo-cockpit/">Overview</a> · <a href="#install-it">Install</a> · <a href="docs/how-it-works.md">How it works</a> · <a href="docs/setup.md">Setup by hand</a> · <a href="docs/roadmap.md">Roadmap</a></p>
+<p align="center"><a href="https://davidewastaken.github.io/d365fo-cockpit/">Overview</a> · <a href="#ask-about-azure-devops">Azure DevOps</a> · <a href="#install-it">Install</a> · <a href="docs/how-it-works.md">How it works</a> · <a href="docs/setup.md">Setup by hand</a> · <a href="docs/roadmap.md">Roadmap</a></p>
 
 Name a client and say what you need, in Claude Code or Codex. The AI changes *that* client's X++, builds it, tests it in Dynamics on your PC, and asks you before anything is checked in.
 
@@ -31,6 +31,18 @@ In detail:
 - **The AI reads the real code** of the standard and of that client, instead of guessing. It finds where each object is used before changing it, and [checks its own work](docs/how-it-works.md#the-agent-loop): build, best practices, tests, then Dynamics in the browser.
 - **You decide what is checked in**, after seeing the files, the work item and the comment. It associates or resolves the work item, and can merge the change to the next branch, such as UAT. Failed tests stop it, unless you say otherwise.
 - **Know what a new version breaks, before anyone updates.** It builds a copy of the client's code on that version, next to the current one. In minutes you have the exact errors, with a proposed fix for each. Then move one client, or all of them.
+
+## Ask about Azure DevOps
+
+Once you sign in for a client, you can investigate a task in the same chat you use for X++. Cockpit uses the Azure DevOps account linked to that client on your PC.
+
+| Try asking | How it works |
+|---|---|
+| “For Contoso, which open work items are assigned to me?” | The built-in `work_items` tool lists up to 30, most recently updated first. Ask for a word in the title to search across assignees. |
+| “Run our saved query ‘Order review’. Which tasks changed this week?” | The assistant can use the Azure DevOps REST API to run a saved query or write a [WIQL query](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1). |
+| “Did changeset 1234 address the issue in task 567? Compare the code before and after.” | Through the API, the assistant can read the task and comments, check [TFVC changeset links](https://learn.microsoft.com/en-us/rest/api/azure/devops/tfvc/changesets/get?view=azure-devops-rest-7.1) and compare file revisions. |
+
+These examples use fictitious names and IDs. The last two require access to Cockpit’s local PowerShell scripts and the API beyond the built-in MCP commands. Results depend on your project permissions and the records available. Check-ins still require your approval.
 
 ## Install it
 

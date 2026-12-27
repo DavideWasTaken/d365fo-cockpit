@@ -87,7 +87,7 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 foreach ($p in $cfg.packages) {
     $built = Get-Content "$clientDir\build\projects\$p\good-build.txt" -Raw -ErrorAction SilentlyContinue
     if (-not $built) { throw "$p has no green build. Run build.ps1 -Client $Client first." }
-    if ((Test-Path "$dir\$p.xref") -and (Get-Content "$dir\$p.txt" -Raw -ErrorAction SilentlyContinue) -eq $built) { continue }
+    if ((Get-Item -LiteralPath "$dir\$p.xref" -ErrorAction SilentlyContinue).Length -gt 0 -and (Get-Content "$dir\$p.txt" -Raw -ErrorAction SilentlyContinue) -eq $built) { continue }
     $process = Start-References $p "$clientDir\build\source" ($compiled + "$clientDir\out") $dir
     $process.WaitForExit()
     Save-References $process

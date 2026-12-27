@@ -9,8 +9,9 @@ import { pathToFileURL } from 'node:url';
 import { startJob, readJob } from './jobs.mjs';
 import { selectNaming, checkCreation } from './naming.mjs';
 import { withClientReferences } from './custom-references.mjs';
+import { referenceState } from './reference-state.mjs';
 
-const identity = { name: 'd365fo-cockpit', version: '1.4.0' };
+const identity = { name: 'd365fo-cockpit', version: '1.5.0' };
 const root = process.env.D365_ROOT || 'C:\\D365';
 const d365fo = path.join(root, 'tools', 'mcp', 'node_modules', 'd365fo-mcp', 'dist', 'index.js');
 const sdk = createRequire(d365fo);   // the MCP library comes with d365fo-mcp
@@ -120,6 +121,7 @@ function describe(name) {
         `Read-only packages: ${readOnly.join(', ') || 'none'}. Extend them from a writable package instead.`,
         `Source: ${path.join(clientDir(name), 'src', 'Metadata')}`,
         has(name, 'run', 'database-ready') ? 'Local test database: ready' : 'Local test database: none, so tests cannot run',
+        referenceState(clientDir(name)).message,
         c.tfvc?.branch ? `Azure DevOps: ${c.tfvc.collection} ${c.tfvc.branch}`
             : 'Azure DevOps: not linked, so get_latest, work_items and check_in are off',
         ...(c.tfvc?.mergeFrom ? [`This is a branch of ${c.branchOf}. It receives merges from ${c.tfvc.mergeFrom}: follow the merge-branches skill.`] : []),
@@ -318,6 +320,29 @@ const tools = [
         },
     },
     {
+        name: 'refresh_references',
+        description: 'Refreshes exact where-used results on demand for the open client. Reuses compiler output for unchanged packages. After a successful build, use this when find_references reports stale data, then repeat the lookup. No source edits, builds or check-ins.',
+        run: () => {
+            const Client = openClient();
+            const state = () => referenceState(clientDir(Client));
+            const current = state();
+            if (current.state === 'ready') return { text: current.message };
+            if (current.state !== 'stale') throw new Error(current.message);
+            return startJob(`references of ${Client}`, [
+                // The X++ process holds the SQLite file open on Windows.
+                async () => { await disconnect(); return current.message; },
+                { script: 'prepare-references', values: { Client } },
+                () => {
+                    const after = state();
+                    if (after.state !== 'ready') throw new Error(after.message);
+                    return after.message;
+                },
+            ], async () => {
+                if (open === Client && !xpp) await connect(Client);
+            });
+        },
+    },
+    {
         name: 'open_client',
         description: 'Connects this conversation to one client and adds the X++ tools that read and write its code. Call it first for any X++ work, when the user names a client. A conversation keeps its client until the end, but can move between the branches of that client.',
         input: { client: clientInput }, required: ['client'],
@@ -364,6 +389,7 @@ const tools = [
             const steps = [...(has(Client, 'build', 'needs-build') ? [() => refreshIndex(Client)] : []), { script: 'build', values: { Client, Changed: true } }];
             if (has(Client, 'run', 'packages')) steps.push({ script: 'sync-database', values: { Client, Changed: true } }, { script: 'run-tests', values: { Client, Tests: only } });
             else steps.push(() => `${Client} : NOT TESTED, it has no local database`);
+            steps.push(() => referenceState(clientDir(Client)).message);
             return startJob('build and test', steps);
         },
     },
@@ -447,7 +473,12 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) =
             markChanged(name);
         }
         const result = await xpp.callTool(params, undefined, { signal, timeout: 600_000 });
-        if (params.name === 'find_references') {
+        if (params.name === 'find_references' && !result.isError) {
+            const current = referenceState(clientDir(name));
+            if (current.state !== 'ready') {
+                const text = `Warning: ${current.message} The results below may be incomplete or out of date.\n\n`;
+                return { ...result, content: [{ type: 'text', text }, ...result.content] };
+            }
             return await withClientReferences(result, params.arguments ?? {}, path.join(clientDir(name), 'mcp'));
         }
         return result;

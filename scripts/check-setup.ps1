@@ -65,7 +65,10 @@ foreach ($file in Get-ChildItem "$root\clients\*\client.json" -ErrorAction Silen
     Show-Check 'build' ($c.packages -and (-not (Test-Path "$d\build\needs-build")) -and -not ($c.packages | Where-Object { -not (Test-Path "$d\build\projects\$_\good-build.txt") })) "build.ps1 -Client $($c.name) -Changed"
     Show-Check 'database, for tests' (Test-Path "$d\run\database-ready") $fix
     Show-Check 'X++ index' (Test-Path "$d\mcp\data\xpp-metadata.db") $fix
-    if (Test-Path "$root\versions\$($c.version)\references.db") { Show-Check 'exact references' (Test-Path "$d\mcp\data\references.db") $fix -Optional }
+    if ((Test-Path "$root\versions\$($c.version)\references.db") -and (Test-Path "$root\tools\node24\node.exe")) {
+        $reference = & "$root\tools\node24\node.exe" "$PSScriptRoot\..\mcp\reference-state.mjs" $d | ConvertFrom-Json
+        Show-Check 'exact references' ($reference.state -eq 'ready') $reference.message -Optional
+    }
     if (-not $c.tfvc.branch) { Write-Host '  note    no Azure DevOps branch: get latest, tasks and check-in are off' }
 }
 if (-not (Test-Path "$root\clients\*\client.json")) { Write-Host 'No clients yet: new-client.ps1' }

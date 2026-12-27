@@ -18,6 +18,8 @@ The tools come from the `dynamics-365` MCP server. Work through the steps in ord
 
 Read the objects you will touch with the X++ tools (`search`, `get_object_info`, `find_references`, `extension_info`): exact signatures, existing extensions of the same method, existing labels. Before you change something that exists, read all its uses with `find_references`: they are what the change can break. Before you write something new, `search` the client's own models for a class, method or label that already does it, and reuse it. If another extension already wraps the method, make sure both still work together.
 
+If `find_references` reports stale results after a successful build, call `refresh_references` for the open client, wait for it to finish and repeat the lookup. If a build is pending, follow the build step first. If exact references are unavailable, tell the user what remains unverified. Do not treat a missing match in a stale or name-based search as proof there are no callers.
+
 ### Choose the target and its naming rules
 
 Select the writable model that already owns this feature or extends the same object. Otherwise choose the one whose dependencies fit. Tell the user which model you chose. If it differs from the active model in `open_client`, call `model_naming` with its exact `modelName` before `prepare`.

@@ -20,17 +20,24 @@ function runScript({ script, values = {} }, onText) {
     });
 }
 
-/** Starts the steps in order and stops at the first one that fails. Each step is { script, values } or a function that returns text. */
-export function startJob(name, steps) {
+/** Runs scripts or functions in order until one fails. A started job always awaits onFinish before releasing its slot. */
+export function startJob(name, steps, onFinish) {
     if (job && !job.done) return { text: `"${job.name}" is still running. Call progress until it ends, then try again.`, failed: true };
     const current = job = { name, output: '', done: false, failed: false, started: Date.now() };
     const add = (text) => { current.output += text; };
+    const fail = (error) => { add(`ERROR: ${error?.message ?? error}\n`); current.failed = true; };
     current.finished = (async () => {
-        for (const step of steps) {
-            try {
+        try {
+            for (const step of steps) {
                 if (typeof step === 'function') add(`${await step()}\n`);
                 else if (await runScript(step, add) !== 0) { current.failed = true; break; }
-            } catch (e) { add(`ERROR: ${e.message}\n`); current.failed = true; break; }
+            }
+        } catch (e) { fail(e); }
+        if (onFinish) {
+            try {
+                const text = await onFinish();
+                if (text) add(`${text}\n`);
+            } catch (e) { fail(e); }
         }
         current.done = true;
     })();

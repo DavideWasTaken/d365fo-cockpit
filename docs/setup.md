@@ -27,7 +27,7 @@ $folder = Read-Host 'Folder containing the downloaded files'
 .\scripts\add-version.ps1 -Version $version -From $folder
 ```
 
-For exact "where is it used" results, build the compiler's cross-reference index once per release. This takes one to two hours in the background and about 12 GB of free memory. You can interrupt it and resume later. Until it finishes, name-based searches can miss callers or include unrelated methods. If a client was prepared before the index finished, run `prepare-client.ps1` again to include its references.
+For exact "where is it used" results, build the compiler's cross-reference index once per release. This takes one to two hours in the background and about 12 GB of free memory. You can interrupt it and resume later. Until it finishes, name-based searches can miss callers or include unrelated methods. If a client was prepared before the index finished, open it and call `refresh_references` or run `prepare-references.ps1 -Client Contoso` with that client's name.
 
 ```powershell
 .\scripts\prepare-references.ps1 -Version $version
@@ -74,6 +74,12 @@ Use `progress` while `prepare_client` runs. The phase count reflects whether a r
 During indexing, Cockpit checks the package descriptors against the index. It retries missing models individually, including those that contain only extensions. It also checks tiles, label file definitions and assembly references in models that were only partly indexed. This includes read-only packages and leaves the translation files alone.
 
 With the compiler index installed, `find_references` shows matching client references before the general results. The extra section counts uses in the configured packages, including read-only ones, before limiting the sample to the requested number of rows (default 50, maximum 500). Code and metadata uses can appear in both sections. Do not add the two counts together. The original search still works when the compiler index is unavailable.
+
+### After a code change
+
+Ordinary builds leave the cross-reference database in place. Cockpit compares each selected package’s last successful build with its reference files and checks whether the combined database includes the latest exports. The check covers changes recorded by Cockpit and completed builds. It does not scan source files for unbuilt edits made outside Cockpit.
+
+If `find_references` warns that results are out of date, finish the build first if requested. Run `refresh_references` for the open client, wait for `progress` if needed and repeat the lookup. The compiler processes only packages whose build fingerprints changed or whose exports are missing. A package’s fingerprint includes earlier packages it may depend on. The tool then combines the client exports with the existing standard database. A second call skips the work if the database is current.
 
 For best practice checks, the build copies missing static metadata from the matching Dynamics runtime into the client's build output. Runtime preparation also follows dependencies between binary packages. It reads `ModuleReferences` from the source descriptors and from `*_ModelInfo.md` files in the build copy. Keep binary-only packages out of the list of packages to compile.
 

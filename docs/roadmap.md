@@ -82,7 +82,7 @@ Knowing which version each environment runs, making the deployable package and a
 
 - Keeping clients apart is a guard against mistakes, not a security boundary. The MCP server works on one client, and the hooks refuse edits, reads, searches and commands that name another client's folder. Everything still runs as the same Windows user, so a command that hides the path can get through. If a contract asks for real isolation, use a separate Windows account or PC for that client.
 - The hooks do not check shell commands that change read-only packages or Microsoft files. Review the pending changes before a check-in.
-- "Where is it used" is exact only after `prepare_references`, which takes one to two hours for each Dynamics version. Until then it searches by name and misses uses. Microsoft's test packages are left out.
+- Exact "where is it used" searches require `prepare_references` once per Dynamics version and an up-to-date client index. Before then, searching by name can miss uses. Microsoft's test packages are left out. After a build, follow the warning in `find_references` and call [`refresh_references`](setup.md#after-a-code-change) when needed.
 - Microsoft's labels are indexed in en-US and it only, plus the languages of the client's own label files.
 - Reading from dev.azure.com was tried with a real organization. Check-ins and merges were tried only on a real Azure DevOps Server with TFVC.
 - New Azure DevOps organizations have the creation of TFVC repositories turned off: Organization settings, Repositories. Existing repositories are not affected.

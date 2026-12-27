@@ -71,7 +71,9 @@ A branch can have several pipelines. A recent UAT build may use a different rele
 
 Use `progress` while `prepare_client` runs. The phase count reflects whether a runtime is installed. The package count covers the current build, so an incremental run can have fewer packages than the client configuration.
 
-During indexing, Cockpit checks the package descriptors against the index. It retries missing models individually, including those that contain only extensions. Check the final report for models that still need attention.
+During indexing, Cockpit checks the package descriptors against the index. It retries missing models individually, including those that contain only extensions. It also checks tiles, label file definitions and assembly references in models that were only partly indexed. This includes read-only packages and leaves the translation files alone.
+
+With the compiler index installed, `find_references` shows matching client references before the general results. The extra section counts uses in the configured packages, including read-only ones, before limiting the sample to the requested number of rows (default 50, maximum 500). Code and metadata uses can appear in both sections. Do not add the two counts together. The original search still works when the compiler index is unavailable.
 
 For best practice checks, the build copies missing static metadata from the matching Dynamics runtime into the client's build output. Runtime preparation also follows dependencies between binary packages. It reads `ModuleReferences` from the source descriptors and from `*_ModelInfo.md` files in the build copy. Keep binary-only packages out of the list of packages to compile.
 

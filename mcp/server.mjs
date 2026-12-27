@@ -8,8 +8,9 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { startJob, readJob } from './jobs.mjs';
 import { selectNaming, checkCreation } from './naming.mjs';
+import { withClientReferences } from './custom-references.mjs';
 
-const identity = { name: 'd365fo-cockpit', version: '1.3.3' };
+const identity = { name: 'd365fo-cockpit', version: '1.4.0' };
 const root = process.env.D365_ROOT || 'C:\\D365';
 const d365fo = path.join(root, 'tools', 'mcp', 'node_modules', 'd365fo-mcp', 'dist', 'index.js');
 const sdk = createRequire(d365fo);   // the MCP library comes with d365fo-mcp
@@ -445,7 +446,11 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) =
             checkCreation(naming, params.name, params.arguments ?? {});
             markChanged(name);
         }
-        return await xpp.callTool(params, undefined, { signal, timeout: 600_000 });
+        const result = await xpp.callTool(params, undefined, { signal, timeout: 600_000 });
+        if (params.name === 'find_references') {
+            return await withClientReferences(result, params.arguments ?? {}, path.join(clientDir(name), 'mcp'));
+        }
+        return result;
     } catch (e) {
         return { content: [{ type: 'text', text: e.message }], isError: true };
     }

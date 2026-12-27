@@ -20,7 +20,8 @@ Name a client and say what you need, in Claude Code or Codex. The AI changes *th
 ## What you get
 
 - **For clients:** no development environments to prepare, update or pay for.
-- **For developers and consultants:** everything on your own machine, and the AI sets it up with you.
+- **For consultants:** ask what a feature does or where an error comes from, in plain words. The answer comes from the real code of that client and version, without waiting for a developer.
+- **For developers:** everything on your own machine, and the AI sets it up with you.
 
 In detail:
 
@@ -73,6 +74,10 @@ What stays with you: downloading Microsoft's files from LCS, accepting licenses,
 Say it in your own words, in any conversation:
 
 > Add Contoso from dev.azure.com/contoso. Use the Dynamics version from its latest successful build.
+
+> On Contoso, what happens when a sales order is confirmed? Which part is custom?
+
+> On Contoso, users see "Enter the risk notes" when they save a customer. Where does it come from, and why?
 
 > Get the latest source of Contoso and tell me what changed.
 

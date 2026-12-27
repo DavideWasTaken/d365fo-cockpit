@@ -43,7 +43,7 @@ section > .wrap > p { max-width:62ch; color:var(--soft); margin-top:.9rem }
 .run li { display:grid; grid-template-columns:5.2rem 1fr; gap:.8rem; padding:.6rem 0; border-bottom:1px solid #3a4c78; color:var(--deep-soft) }
 .run li b { color:#fff; font-weight:600 }
 .run small { display:block; margin-top:1rem; color:var(--deep-soft); font-size:.95rem; line-height:1.45 }
-.who { display:grid; grid-template-columns:1fr 1fr; gap:1.1rem; margin-top:2.4rem }
+.who { display:grid; grid-template-columns:repeat(3,1fr); gap:1.1rem; margin-top:2.4rem }
 .who div { background:var(--card); border:1.5px solid var(--line); border-radius:12px; padding:1.2rem 1.4rem } .who p { color:var(--soft); margin-top:.3rem }
 .gains { display:grid; grid-template-columns:repeat(3,1fr); gap:2.8rem 3rem; margin-top:3rem }
 .gains svg { width:52px; height:52px; margin-bottom:.9rem; display:block }
@@ -72,7 +72,7 @@ th,td { text-align:left; padding:.7rem 0; border-bottom:1px solid var(--line); f
 .num { text-align:right; white-space:nowrap; font-size:1.2rem; font-weight:600; padding-left:1.2rem }
 .facts ul { padding-left:1.1rem; margin-top:1.4rem } .facts li { margin-bottom:.6rem } .facts li::marker { color:var(--accent) }
 footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-size:1rem } footer a { color:#fff } footer p + p { margin-top:.6rem }
-@media (max-width:860px) { .hero,.facts,.shots { grid-template-columns:minmax(0,1fr); gap:2.8rem } .hero { padding:2.5rem 0 4rem } .gains { grid-template-columns:1fr 1fr } section { padding:4rem 0 } .top nav a:not(.brand):not(.keep) { display:none } }
+@media (max-width:860px) { .hero,.facts,.shots { grid-template-columns:minmax(0,1fr); gap:2.8rem } .who { grid-template-columns:minmax(0,1fr) } .hero { padding:2.5rem 0 4rem } .gains { grid-template-columns:1fr 1fr } section { padding:4rem 0 } .top nav a:not(.brand):not(.keep) { display:none } }
 @media (max-width:600px) { .who,.gains,.stack { grid-template-columns:minmax(0,1fr) } .run li { grid-template-columns:1fr; gap:0 } pre { padding-top:3.4rem; padding-right:1.2rem } }
 @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto } }
 </style>
@@ -105,7 +105,8 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
   <h2>What changes for you</h2>
   <div class="who">
     <div><h3>For clients</h3><p>No development environments to prepare, update or pay for.</p></div>
-    <div><h3>For developers and consultants</h3><p>Everything on your own machine, and the AI sets it up with you.</p></div>
+    <div><h3>For consultants</h3><p>Ask what a feature does or where an error comes from. The answer comes from that client's real code, without waiting for a developer.</p></div>
+    <div><h3>For developers</h3><p>Everything on your own machine, and the AI sets it up with you.</p></div>
   </div>
   <div class="gains">
     <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="6" y="9" width="40" height="27" rx="4"/><path class="i" d="M18 44h16M26 36v8"/><path class="i os" d="M19 22.500l5 5 9.500-10"/></svg><h3>No development VM</h3><p>Nothing to start, patch or wait for, and no Azure bill for it.</p></div>

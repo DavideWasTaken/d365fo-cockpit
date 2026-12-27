@@ -19,12 +19,17 @@ Name a client and say what you need, in Claude Code or Codex. The AI changes *th
 
 ## What you get
 
+- **For clients:** no development environments to prepare, update or pay for.
+- **For developers and consultants:** everything on your own machine, and the AI sets it up with you.
+
+In detail:
+
 - **No development VM.** Nothing to start, patch or wait for, and no Azure bill for it. A cloud-hosted development VM is [paid by whoever owns the Azure subscription](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview), and its disks [cost money even while it is off](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
-- **Clients stay apart.** Each one has its own source, build, database and web address. A conversation works on one client. This prevents mistakes, it is [not a security boundary](docs/roadmap.md#known-gaps).
-- **One more client costs little.** Microsoft's files are stored once per version. A client adds about 4.5 GB, plus its own code.
-- **The AI reads the real code** of the standard and of that client, instead of guessing, and [checks its own work](docs/how-it-works.md#the-agent-loop).
-- **You decide what is checked in**, after seeing the files, the work item and the comment. Failed tests stop it, unless you say otherwise.
-- **Updates hold fewer surprises.** Try a new Microsoft version on a copy of the client first.
+- **Several clients at the same time.** Each one has its own Dynamics version, source, build, database and web address. A conversation works on one client. This prevents mistakes, it is [not a security boundary](docs/roadmap.md#known-gaps).
+- **One more client costs little.** Microsoft's code is installed and indexed once per version, then shared. A client adds about 4.5 GB, plus its own code.
+- **The AI reads the real code** of the standard and of that client, instead of guessing. It finds where each object is used before changing it, and [checks its own work](docs/how-it-works.md#the-agent-loop): build, best practices, tests, then Dynamics in the browser.
+- **You decide what is checked in**, after seeing the files, the work item and the comment. It associates or resolves the work item, and can merge the change to the next branch, such as UAT. Failed tests stop it, unless you say otherwise.
+- **Know what a new version breaks, before anyone updates.** It builds a copy of the client's code on that version, next to the current one. In minutes you have the exact errors, with a proposed fix for each. Then move one client, or all of them.
 
 ## Install it
 

@@ -4,12 +4,14 @@ The plugin does all this from a conversation: see the [README](../README.md#inst
 
 Run the commands in PowerShell, from the repository folder. At any point, `.\scripts\check-setup.ps1` lists what is ready and what is missing. Use `-LocalOnly` to skip Azure DevOps requests.
 
-**1. Install the tools.** SQL Server is used only for the test databases: it listens on this PC only, takes at most 4 GB of memory and starts on demand. The script also sets the machine value that lets the Dynamics test runner use one database per client. Read the licenses of SQL Server 2022 Developer and ODBC Driver 17 first.
+**1. Install the tools.** SQL Server hosts the local test databases. It listens on this PC only and starts on demand. The installer sets `max server memory` to 4096 MB and enables the Dynamics test runner to use one database per client. Read the licenses of SQL Server 2022 Developer and ODBC Driver 17 first.
 
 ```powershell
 .\scripts\install-tools.ps1
 .\scripts\install-sql.ps1 -AcceptLicenses
 ```
+
+Cockpit first tries to start `MSSQLSERVER` as the current Windows user. If Windows denies access, Cockpit requests administrator approval. For unattended development, an administrator can grant the developer [SERVICE_START](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights) on that service alone. Cockpit leaves service permissions and the startup mode unchanged.
 
 **2. Add a Dynamics version, once.** Match the exact release used by the client's build. Download the following files from the LCS Shared asset library into one folder. Keep the same PowerShell session for the steps that reuse `$version`.
 

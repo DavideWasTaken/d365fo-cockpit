@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { startJob, readJob } from './jobs.mjs';
 import { selectNaming, checkCreation } from './naming.mjs';
 
-const identity = { name: 'd365fo-cockpit', version: '1.3.0' };
+const identity = { name: 'd365fo-cockpit', version: '1.3.1' };
 const root = process.env.D365_ROOT || 'C:\\D365';
 const d365fo = path.join(root, 'tools', 'mcp', 'node_modules', 'd365fo-mcp', 'dist', 'index.js');
 const sdk = createRequire(d365fo);   // the MCP library comes with d365fo-mcp

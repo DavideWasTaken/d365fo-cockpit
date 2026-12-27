@@ -8,11 +8,18 @@
 function Start-SqlServer {
     $service = Get-Service MSSQLSERVER -ErrorAction SilentlyContinue
     if (-not $service) { throw 'SQL Server is not installed. Run install-sql.ps1.' }
-    if ($service.Status -ne 'Running') {
-        Write-Host 'Starting SQL Server. Windows asks for administrator rights, once after each restart of the PC.'
-        Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -Command Start-Service MSSQLSERVER'
-        $service.WaitForStatus('Running', '00:01:00')
+    if ($service.Status -eq 'Running') { return }
+    if ($service.Status -ne 'StartPending') {
+        # An administrator can delegate SERVICE_START on this instance to a developer.
+        try { $service.Start() }
+        catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -isnot [ComponentModel.Win32Exception] -or $cause.NativeErrorCode -ne 5) { throw }
+            Write-Host 'Windows requires administrator approval to start SQL Server for this account.'
+            Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -Command Start-Service MSSQLSERVER'
+        }
     }
+    $service.WaitForStatus('Running', '00:01:00')
 }
 
 function Remove-ClientDatabase([string]$Client) {

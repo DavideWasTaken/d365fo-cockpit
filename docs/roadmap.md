@@ -9,7 +9,7 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 | Feature | What it does | Tried on |
 |---|---|---|
 | One plugin for Claude Code | Setup, clients, changes, tests and check-in from a conversation, which stays on one client | Real client |
-| The same plugin for Codex | Same tools, method and rules, from the same repository | Fictitious client |
+| The same plugin for Codex | Same tools, method and rules, including a selective TFVC merge | Real client |
 | Client setup | Client, sign-in, branch, packages in dependency order, database, tests and index, guided by Claude | Real client |
 | Azure DevOps sign-in | Separate Azure CLI profiles, silent renewal and account checks for REST and TFVC | Simulated accounts and local TFVC transport tests |
 | Get latest | One organization, account and workspace per client, with a preview | Real client |
@@ -17,8 +17,8 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 | X++ index | Microsoft standard shared per version, plus every model of the client | Real client |
 | Local database and SysTest | One database per client, on the shared Dynamics programs. No IIS, Docker or sign-in | Real client |
 | Dynamics in the browser | The client's forms in Chrome, with IIS Express | Real client |
-| Work items and check-in | Only the chosen files, associate or resolve, and always after a person's yes | Fictitious clients |
-| Branch merges | Changesets or a work item from one branch to another, built and tested before the check-in | Fictitious clients |
+| Work items and check-in | Review the files, comment and work item before approving the check-in | Real client for gated check-in and association, fictitious clients for resolve |
+| [Branch merges](#branch-merges) | Merge selected TFVC changesets, build locally and choose whether to repeat the UI test | Real client |
 | Exact "where is it used" | Every use of an object in code and metadata, from Microsoft's own compiler. Optional: without it the search is by name | Real client |
 | Several clients open in Chrome | One site, sign-in and database per client, at the same time | Real client |
 | [Dynamics version updates](#dynamics-version-updates) | A client's code on a new Microsoft version, first in a copy, then for good. The old version can be removed from one client or from all | Real client |
@@ -27,7 +27,7 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 
 | Feature | Status |
 |---|---|
-| Check-in and branch merges on a real client | Both work on a real Azure DevOps Server. They wait for the first real change to deliver |
+| Gated check-in tracking | Show the validation build, final changeset and work item link together. Today these require separate checks in Azure DevOps. |
 
 ## How local tests run
 
@@ -44,7 +44,8 @@ What this does not cover: batch jobs, reports and integrations. Forms are tried 
 You can [add a second working copy](setup.md#add-a-second-branch), such as `Contoso-UAT`, to investigate a problem before deciding whether to merge. Each branch has its own source, workspace, index, build and local test database. [Compare DEV and UAT](how-it-works.md#compare-dev-and-uat) by repeating the same steps with matching test data.
 
 - The rules belong to the client: the branches and what is not merged yet are read from the server.
-- The user picks changesets or a work item. The merge happens on this PC, is built and tested there, and is sent with the usual check-in.
+- Start from a work item or a list of changesets. Choose the exact changesets to merge. Cockpit builds the receiving copy and runs the applicable automated checks.
+- After those checks pass, choose whether to repeat the UI test locally or go straight to the preview. Both paths require approval of the preview before check-in.
 - It warns when an older change of the same file stays behind, and stops when one sits between the chosen ones.
 - Conflicts are never settled silently: Claude shows both sides and proposes, the user decides.
 - Hotfixes go back the same way, as [Microsoft recommends](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide): made in the release branch, then integrated into main.
@@ -84,10 +85,10 @@ Knowing which version each environment runs, making the deployable package and a
 - The hooks do not check shell commands that change read-only packages or Microsoft files. Review the pending changes before a check-in.
 - Exact "where is it used" searches require `prepare_references` once per Dynamics version and an up-to-date client index. Before then, searching by name can miss uses. Microsoft's test packages are left out. After a build, follow the warning in `find_references` and call [`refresh_references`](setup.md#after-a-code-change) when needed.
 - Microsoft's labels are indexed in en-US and it only, plus the languages of the client's own label files.
-- Reading from dev.azure.com was tried with a real organization. Check-ins and merges were tried only on a real Azure DevOps Server with TFVC.
+- A real gated TFVC merge on Azure DevOps Services passed validation and produced a UAT changeset. Cockpit reported a command error when TFVC queued the shelveset. We verified the changeset after the build and linked the work item separately. Local pending changes can remain after a gated check-in.
 - New Azure DevOps organizations have the creation of TFVC repositories turned off: Organization settings, Repositories. Existing repositories are not affected.
-- Asking a person before a check-in depends on Claude Code's hooks. Tried without a person present: the check-in was stopped in the default mode and in the one that skips permissions.
-- In Codex the hooks work only after the user approves them with `/hooks`, and again after an update of the plugin. A check-in there needs a message of the user after the preview, and without the hooks it is refused. The refusals were tried in Codex, the sending only with a stand-in for Azure DevOps. The browser check was not tried in Codex.
+- In Claude Code, hooks ask for approval before check-in. Without a person present, they stopped the check-in in both default mode and the mode that skips permissions.
+- In Codex, review the plugin hooks with `/hooks` or in Settings > Hooks. If the hooks change, review them again. Open the receiving copy after approval. Codex requires a user message after the preview in that conversation. Both refusal and submission were verified with a real client.
 - In the browser, saving a customer shows a standard message about the `DunsNumberRecId` field. The cause was not investigated, and it did not stop the custom rule from running.
 - File storage is not simulated, so uploads, exports and Office documents may fail in the browser.
 - Clients on two Dynamics versions share the PC. Their sites were not opened at the same moment.

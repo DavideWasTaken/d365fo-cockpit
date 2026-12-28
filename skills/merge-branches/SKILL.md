@@ -5,7 +5,7 @@ description: Move X++ changes between the Azure DevOps branches of a Dynamics 36
 
 # Merge between branches
 
-A merge is done on this PC, built and tested there, and sent with a check-in after the user's yes. The receiving branch is a working copy of its own, for example `Contoso-UAT` for `Contoso`.
+A merge runs on a separate local working copy of the receiving branch, for example `Contoso-UAT` for `Contoso`. Always build and run the applicable automated checks. The user decides whether to repeat the UI test, then approves the check-in separately.
 
 For a comparison alone, follow the local branch comparison in `d365-setup`. A request to diagnose a difference or list candidates authorizes no merge or check-in. Only add a working copy when the user asks for it or confirms that they handle merges into that branch.
 
@@ -38,7 +38,9 @@ To bring a hotfix back from UAT to development, open the development branch and 
 Only the primary profile accepts ordinary check-ins. On a secondary copy all pending items must carry the TFVC `Merge` flag. If there are unrelated edits, report them and stop. Never discard changes to make the check pass.
 
 1. `build_and_test`. A failure often means that a changeset left behind is needed: name it, and ask. Do not write new code into this branch to make it compile, unless the user agrees.
-2. Check in as in step 8 of the `xpp-change` skill, without `files`: the files of a merge always go together. Ask for work item, associate or resolve, and comment. Propose the work item the changesets came from, and a comment that names the source branch and the changesets.
-3. In the summary give one line per file, say which conflicts were settled and how, and what stays behind.
+2. After a successful build and automated checks, ask once per merge in the user's language, unless they already chose for this merge. “Would you like to retest the UI on the local copy of the receiving branch or go straight to the check-in preview?” Wait for the answer before starting Dynamics. This applies in both directions, including a hotfix merged back to the primary branch.
+   - **Retest the UI.** Follow steps 5–7 of `xpp-change` on the receiving copy. Report any failure or blocker before proceeding.
+   - **Go to the preview.** Leave Dynamics closed. Report that the local UI test was skipped and mention earlier testing only if confirmed by the user.
+3. Follow step 8 of `xpp-change` without `files`. The files of a merge always go together. Confirm the receiving branch, work item, action and comment. Follow the team's comment convention. Show one line per file, resolved conflicts, changes left behind and test results. Both paths require separate approval of the preview before sending.
 
-The rules of the branch belong to the client. If the server refuses, because of a policy or a gated build, report the message and stop. Never bypass it. A check-in moves the code. Deployment is separate. After a successful merge check-in, reopen the primary working copy for development.
+If the server rejects the check-in, report the message and stop. Never bypass a branch policy. If TFVC reports a gated shelveset submitted for validation, report it as pending even when the command returns an error. Do not resubmit. Verify the pipeline result, the resulting changeset on the receiving branch and the work item link separately. Deployment is a separate step. After a successful merge check-in, reopen the primary working copy for development.

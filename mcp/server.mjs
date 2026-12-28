@@ -34,6 +34,7 @@ const readClient = (name) => JSON.parse(fs.readFileSync(path.join(clientDir(name
 
 const family = (name) => readClient(name).branchOf ?? name;   // Contoso and its branch Contoso-UAT belong together
 const mergeOnly = c => Boolean(c.tfvc?.branch && (c.branchOf || c.tfvc.mergeFrom));
+const mergeChecks = 'Once conflicts are resolved and build_and_test succeeds, ask once per merge whether to retest the UI locally or go straight to the check-in preview. If the user already chose, follow that choice. Sending requires separate approval of the preview.';
 
 let open;          // the client of this conversation
 let xpp;           // connection to that client's d365fo-mcp server
@@ -136,7 +137,7 @@ function describe(name) {
         ...(c.trialOf ? [`This is a trial copy of ${c.trialOf}, to make its code work on Dynamics ${c.version}. Its changes reach ${c.trialOf} with try_version, action apply.`] : []),
         '',
         'Rules: look names up with the X++ tools before writing them. Extend Microsoft code, never change it. Never read or copy code of another client.',
-        'For any X++ change follow the xpp-change skill: change, build_and_test, browser check when forms are involved, then check_in after the user\'s yes.',
+        mergeOnly(c) ? mergeChecks : 'For ordinary X++ changes follow xpp-change. Run build_and_test and a browser check when forms are involved before proposing check_in. For a merge into this branch follow merge-branches.',
     ].join('\n');
 }
 
@@ -423,17 +424,22 @@ const tools = [
     },
     {
         name: 'merge',
-        description: 'Brings changes of another branch into the branch of the open client, on this PC only: check_in sends them later. Follow the merge-branches skill. list: changesets not merged yet, or only those of a work item. apply: merges the changesets the user chose. resolved: closes the conflict of files you edited. undo: discards the merge and every pending change, so ask the user first.',
+        description: 'Merges locally into the open branch. Follow merge-branches. list: candidates, optionally filtered by work item. apply: merge the chosen changesets. resolved: close conflicts after editing. undo: discard every pending change, so ask first. ' + mergeChecks,
         input: {
             action: { type: 'string', enum: ['list', 'apply', 'resolved', 'undo'] }, workItem: { type: 'integer', minimum: 1, description: 'With list: only its changesets' },
             changesets: { type: 'array', items: { type: 'integer', minimum: 1 }, description: 'With apply: chosen by the user' }, files: list('With resolved: the files whose conflict is settled'),
             takeSource: flag('With resolved: take the file of the other branch as it is, instead of the one on this PC'), from: text('Another source branch, for example $/ERP/Trunk/UAT to bring a hotfix back. Default: the branch this one was made from'),
         },
         required: ['action'],
-        run: ({ action, workItem, changesets, files, takeSource, from }) => startJob(`merge ${action}`, [
-            { script: 'merge', values: { Client: openClient(), Action: action, WorkItem: workItem, Changesets: changesets, Files: files, TakeSource: takeSource === true, From: from } },
-            ...(action === 'list' ? [] : [() => refreshIndex(openClient())]),
-        ]),
+        run: ({ action, workItem, changesets, files, takeSource, from }) => {
+            const Client = openClient();
+            const steps = [{ script: 'merge', values: { Client, Action: action, WorkItem: workItem, Changesets: changesets, Files: files, TakeSource: takeSource === true, From: from } }];
+            if (action !== 'list') steps.push(() => refreshIndex(Client));
+            if (action === 'apply' || action === 'resolved') {
+                steps.push(() => has(Client, 'build', 'needs-build') ? mergeChecks : '');
+            }
+            return startJob(`merge ${action}`, steps);
+        },
     },
     {
         name: 'check_in',

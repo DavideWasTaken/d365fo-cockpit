@@ -30,7 +30,8 @@ In detail:
 - **Works in DEV but fails in UAT?** Keep both branches on one PC, each with its own source, index, build and test database. [Repeat the same steps on both copies](docs/how-it-works.md#compare-dev-and-uat) to see where their behavior differs.
 - **One more client costs little.** Microsoft's code is installed and indexed once per version, then shared. A client adds about 4.5 GB, plus its own code.
 - **The AI reads the real code** of the standard and of that client, instead of guessing. It finds where each object is used before changing it, and [checks its own work](docs/how-it-works.md#the-agent-loop): build, best practices, tests, then Dynamics in the browser.
-- **You decide what is checked in**, after seeing the files, the work item and the comment. It associates or resolves the work item, and can merge the change to the next branch, such as UAT. Failed tests stop it, unless you say otherwise.
+- **You decide what is checked in** after reviewing the files, work item and comment. Cockpit can associate or resolve the work item. Failed tests stop the check-in unless you say otherwise.
+- **Already tested the change in TEST?** For each [branch merge](docs/roadmap.md#branch-merges), Cockpit builds the receiving copy and runs the applicable automated checks. You can repeat the UI test locally or go straight to the preview. Sending still needs your approval.
 - **Know what a new version breaks, before anyone updates.** It builds a copy of the client's code on that version, next to the current one. In minutes you have the exact errors, with a proposed fix for each. Then move one client, or all of them.
 
 ## Ask about Azure DevOps

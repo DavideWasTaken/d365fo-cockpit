@@ -94,6 +94,39 @@ test('ordinary check-ins stay on the main profile even after opening another bra
     assert.doesNotMatch(text(await open('Example')), /merge-only/i);
 });
 
+test('only merge operations offer a UI retest or the preview, in either direction', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, text, write } = await cockpit(t);
+    write('scripts/merge.ps1', `
+        param($Client, $Action, $Changesets, $Files, $TakeSource, $From)
+        if ($Action -eq 'apply' -and $Changesets -contains 41) { return }
+        if ($Action -in 'apply','resolved') {
+            [IO.File]::WriteAllText("$env:D365_ROOT/clients/$Client/build/needs-build", '')
+        }
+        Write-Host "fixture $Action"
+    `);
+    const choice = /ask.*retest.*UI.*preview/i;
+    for (const client of ['Example-UAT', 'Example']) {
+        const opened = text(await call('open_client', { client }));
+        if (client === 'Example') assert.match(opened, /ordinary.*browser check/i);
+        else assert.match(opened, choice);
+        const from = client === 'Example' ? '$/ERP/Acceptance' : '$/ERP/Main';
+        const empty = await call('merge', { action: 'apply', from, changesets: [41] });
+        assert.ok(!empty.isError, text(empty));
+        assert.doesNotMatch(text(empty), choice);
+        for (const action of ['list', 'apply', 'resolved', 'undo']) {
+            const result = await call('merge', { action, from, changesets: [42] });
+            assert.ok(!result.isError, text(result));
+            const output = text(result);
+            if (action === 'apply' || action === 'resolved') {
+                assert.match(output, /build_and_test.*succeeds/i);
+                assert.match(output, choice);
+                assert.match(output, /separate.*approval/i);
+            } else assert.doesNotMatch(output, choice);
+        }
+    }
+});
+
 test('SQL tool identifies the local test database before and after branch selection', async t => {
     if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
     const { client, call } = await cockpit(t);

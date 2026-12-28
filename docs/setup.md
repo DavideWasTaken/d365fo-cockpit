@@ -113,7 +113,11 @@ The first preview registers the private TFVC workspace `cockpit-Contoso-UAT` on 
 
 These steps leave both branches unchanged on the server. To see which changesets could explain a difference, run `.\scripts\merge.ps1 -Client Contoso-UAT -Action List`. This only lists candidates. It applies no changes and performs no check-in.
 
+For a merge in chat, choose whether to repeat the UI test locally or go straight to the preview once the build and automated checks pass. Both paths require your approval before sending.
+
 On secondary copies, omit `-Files` and review the whole merge. During preview and again before sending, Cockpit checks that every pending item carries the TFVC `Merge` flag. It rejects ordinary edits, mixed submissions and unresolved conflicts. A resolved file can carry both `Merge` and `Edit`, so review its diff too. The guard applies to Cockpit check-ins. Other tools use the permissions and policies configured in Azure DevOps.
+
+If TFVC reports that a gated shelveset was submitted for validation, the check-in is pending even if the command reports an error. Follow the build in Azure DevOps. Avoid submitting it again. When validation finishes, check the target changeset and the work item link separately.
 
 ## Dynamics in the browser
 

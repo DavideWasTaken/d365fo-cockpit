@@ -51,7 +51,9 @@ Call `build_and_test`. It builds what changed, updates the local database and ru
 
 ## 5. Try it in the browser
 
-This is the main proof of a change: create the records it needs and use it as a user would. Skip it only for logic that no form shows or starts, and say so in the report. Only after step 4 is green. Without a change there is nothing to try: do not create test classes or records just to set up or open a client.
+For a branch merge, follow the UI choice in step 4 of `merge-branches` before opening Dynamics. The user can go straight to the preview after the automated checks. Record the skipped UI test and still ask for approval of the preview in step 8.
+
+For ordinary development, create the records the change needs and use it as a user would. Skip this step only for logic that no form shows or starts, and say so in the report. Only after step 4 is green. Without a change there is nothing to try: do not create test classes or records just to set up or open a client.
 
 1. Call `dynamics` with `open`. It returns the address. After every new build call it again.
 2. Use the browser tools you have, in a new tab: Claude in Chrome (`mcp__claude-in-chrome__*`, in a terminal it needs `claude --chrome`), or the browser of Codex. If there are none, give the user the steps to do by hand, and go on without claiming the result.
@@ -103,6 +105,6 @@ Only for clients linked to Azure DevOps. Never start it by yourself, and never p
 5. After the yes, call `check_in` again with the same answers and the `code`. If anything changed in between it refuses: show the new summary and ask again.
 6. Report the changeset number, the files that were sent, whether the work item is linked, and its state.
 
-If the server refuses, because of a conflict, a policy or a gated build, report the message. Never bypass it, and never run `tf` yourself. Moving the change to another branch is the `merge-branches` skill, only when the user asks.
+If the server refuses because of a conflict or policy, report the message and stop. A gated shelveset submitted for validation is pending. Do not retry the check-in. Verify the final changeset and work item link after validation. Never bypass the policy or run `tf` yourself. Move changes between branches only when the user asks, following `merge-branches`.
 
 When the user has finished looking at the site, call `dynamics` with `close`.

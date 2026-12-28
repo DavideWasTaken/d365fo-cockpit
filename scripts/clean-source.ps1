@@ -1,5 +1,5 @@
-# Moves the leftovers of the MCP server out of a client's source, so they never reach a check-in:
-# backup files, XppMetadata folders and empty folders. Nothing is deleted except empty folders.
+# Moves backup files and XppMetadata folders out of writable packages before check-in.
+# Removes empty folders only in working copies without a TFVC branch.
 #   .\clean-source.ps1 -Client Contoso
 param([Parameter(Mandatory)][string]$Client)
 $ErrorActionPreference = 'Stop'
@@ -10,7 +10,7 @@ $cfg = Get-Content "$clientDir\client.json" -Raw | ConvertFrom-Json
 $kept = "$clientDir\build\cleaned\$(Get-Date -Format yyyyMMdd-HHmmss)"
 $moved = 0
 foreach ($p in $cfg.packages) {
-    # Read-only packages lose empty folders only: their files stay as they came.
+    # Leave files in read-only packages in place.
     $found = if ($cfg.readOnly -contains $p) { @() } else { @(Get-ChildItem "$source\$p" -Recurse -File | Where-Object { $_.Name -match '\.backup-\d{4}-\d\d-\d\dT[\d-]+$' }) +
         @(Get-ChildItem "$source\$p" -Directory -Filter XppMetadata) }
     foreach ($item in $found) {
@@ -19,6 +19,8 @@ foreach ($p in $cfg.packages) {
         Move-Item -LiteralPath $item.FullName $target
         $moved++
     }
+    # TFVC tracks empty folders. Reconcile would promote their removal to pending deletes.
+    if ($cfg.tfvc.branch) { continue }
     # Deepest first, so a folder left with only empty folders goes too.
     Get-ChildItem "$source\$p" -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending |
         Where-Object { -not [IO.Directory]::EnumerateFileSystemEntries($_.FullName).GetEnumerator().MoveNext() } |

@@ -2,7 +2,7 @@
 #   .\check-in.ps1 -Client Contoso -WorkItem 1234 -Comment "Block orders above the credit limit" -Files ContosoExt/ContosoExt/AxClass/CreditCheck.xml                 shows what would be sent, and a code
 #   .\check-in.ps1 -Client Contoso -WorkItem 1234 -Comment "Block orders above the credit limit" -Files ContosoExt/ContosoExt/AxClass/CreditCheck.xml -Code 1A2B3C4D  sends it
 # The code belongs to exactly these files, this work item, this action and this comment. A person says yes between the two steps.
-# -Action Associate only links the work item. -Action Resolve also moves it to the state its process sets for a check-in, such as Closed for a task.
+# Both actions link the work item and add the final changeset comment to Discussion. Only Resolve changes state.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client,
     [Parameter(Mandatory)][ValidateRange(1, [int]::MaxValue)][int]$WorkItem,
@@ -14,6 +14,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\azure-devops.ps1"
+. "$PSScriptRoot\check-in-work-item.ps1"
+. "$PSScriptRoot\gated-check-in.ps1"
 # The primary working copy owns ordinary check-ins. add-branch records its name and branch.
 $mergeOnly = $cfg.branchOf -or $cfg.tfvc.mergeFrom
 if ($mergeOnly -and $Files) {
@@ -64,7 +66,9 @@ try {
 
     $lines = @($changes | Sort-Object { $_.item } | ForEach-Object { "$($_.chg)  $($_.item)" })
     $contents = $changes | Sort-Object { $_.item } | ForEach-Object { if ($_.local -and (Test-Path -LiteralPath $_.local -PathType Leaf)) { (Get-FileHash -LiteralPath $_.local).Hash } }
-    $bytes = [Text.Encoding]::UTF8.GetBytes((@($Client, $cfg.tfvc.collection, $devOpsAccount, $WorkItem, $Action, $newState, $Comment, $tests) + $lines + $contents) -join "`n")
+    $verb = if ($newState) { 'Resolved' } else { 'Associated' }
+    $discussion = "$verb with changeset <id>: $Comment"
+    $bytes = [Text.Encoding]::UTF8.GetBytes((@($Client, $cfg.tfvc.collection, $devOpsAccount, $WorkItem, $Action, $state, $newState, $Comment, $discussion, $tests) + $lines + $contents) -join "`n")
     $expected = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '').Substring(0, 8)
 
     Write-Host "$Client : $($cfg.tfvc.collection) $($cfg.tfvc.branch)"
@@ -76,6 +80,8 @@ try {
     Write-Host "  Work item  $WorkItem  $($item.fields.'System.WorkItemType'): $($item.fields.'System.Title')"
     Write-Host "  Action     $(if ($newState) { "Resolve: $state -> $newState" } else { "Associate: it stays $state" })"
     Write-Host "  Comment    $Comment"
+    Write-Host "  Discussion $discussion"
+    Write-Host "             Uses the final server comment, including ***NO_CI*** if added by a gate."
     Write-Host "  Tests      $tests"
     if (-not $Code) {
         # What changes in each file, for the summary the user reads before saying yes.
@@ -92,25 +98,30 @@ try {
     if ($Code -ne $expected) { throw 'The code does not match: files, work item, action or comment changed since the preview. Nothing was sent.' }
 
     [IO.File]::WriteAllText($commentFile, $Comment, (New-Object Text.UTF8Encoding $true))
-    Invoke-Tf (@('checkin') + @($changes | ForEach-Object { $_.item }) + "/comment:@$commentFile")
-
-    # TF.exe answers in the language of Visual Studio, so the changeset is confirmed by the server.
-    $numbers = [regex]::Matches(($tfOutput -join ' '), '\d+') | ForEach-Object Value
-    $path = [Uri]::EscapeDataString($cfg.tfvc.branch)
-    $recent = (Invoke-Api "tfvc/changesets?searchCriteria.itemPath=$path&maxCommentLength=2000&`$top=10&api-version=7.1").value
-    $changeset = ($recent | Where-Object { $numbers -contains "$($_.changesetId)" } | Select-Object -First 1).changesetId
-    if (-not $changeset) { throw "TF.exe reported a check-in, but its changeset was not found on the server. Check it in Azure DevOps before anything else: $($tfOutput -join ' ')" }
-    Write-Host "$Client : changeset $changeset checked in"
+    $submitted = [DateTime]::UtcNow
+    Invoke-Tf (@('checkin') + @($changes | ForEach-Object { $_.item }) + "/comment:@$commentFile") -Allowed 0, 1
+    $answer = $tfOutput -join ' '
+    $gated = $answer -match '\b(Gated_\d{4}-\d\d-\d\d_\d\d\.\d\d\.\d\d\.\d+;[^\s;]+)'
+    if ($gated) {
+        $shelveset = $Matches[1]
+        Write-Host "$Client : submitted for gated validation. Wait for the final changeset. Do not resubmit."
+        $changeset = Wait-GatedChangeset $shelveset $submitted
+    } elseif ($tfExit -ne 0) {
+        throw "TF.exe checkin failed ($tfExit): $answer"
+    } else {
+        # TF.exe answers in the language of Visual Studio. Never guess between candidate numbers.
+        $numbers = [regex]::Matches($answer, '\d+') | ForEach-Object Value
+        $path = [Uri]::EscapeDataString($cfg.tfvc.branch)
+        $recent = (Invoke-Api "tfvc/changesets?searchCriteria.itemPath=$path&maxCommentLength=2000&`$top=10&api-version=7.1").value
+        $candidates = @($recent | Where-Object { $numbers -contains "$($_.changesetId)" })
+        if ($candidates.Count -ne 1) { throw 'TFVC reported a check-in but the changeset is ambiguous. Verify it in Azure DevOps. Do not resubmit.' }
+        $changeset = $candidates[0].changesetId
+    }
     try {
-        Invoke-Api "wit/workitems/$($WorkItem)?api-version=7.1" Patch @(@{ op = 'add'; path = '/relations/-'; value = @{
-            rel = 'ArtifactLink'; url = "vstfs:///VersionControl/Changeset/$changeset"; attributes = @{ name = 'Fixed in Changeset' }
-        } }) 'application/json-patch+json' | Out-Null
-    } catch { throw "Changeset $changeset is checked in, but NOT linked to work item $WorkItem. Link it by hand. $_" }
-    Write-Host "$Client : changeset $changeset linked to work item $WorkItem"
-    if ($newState) {
-        try {
-            Invoke-Api "wit/workitems/$($WorkItem)?api-version=7.1" Patch @(@{ op = 'add'; path = '/fields/System.State'; value = $newState }) 'application/json-patch+json' | Out-Null
-        } catch { throw "Changeset $changeset is checked in and linked, but work item $WorkItem is still $state. Set it to $newState by hand. $_" }
-        Write-Host "$Client : work item $WorkItem is now $newState"
+        $cs = Get-VerifiedCheckIn $changeset @($changes | ForEach-Object { $_.item }) $Comment $gated
+        Write-Host "$Client : changeset $changeset checked in"
+        Complete-WorkItemCheckIn $WorkItem $cs $state $newState
+    } catch {
+        throw "TFVC reported changeset $changeset. Verify it, the link and Discussion on work item $WorkItem. Do not resubmit. $_"
     }
 } finally { Pop-Location; Remove-Item $commentFile -ErrorAction SilentlyContinue }

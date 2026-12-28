@@ -74,7 +74,18 @@ The loop stops and asks a person after five failed builds or test runs, or when 
 
 For a merge, Cockpit builds the receiving copy and runs the applicable SysTest classes. If the change has already been tested elsewhere, you can go straight to the preview. You can also ask to repeat the UI test on the receiving copy. The report tells you which checks ran locally.
 
-The check-in is always the user's decision. The first call shows files, work item and its new state, comment and test result, and gives a code. Only that code sends them, and it stops being valid if anything changes in between. Other pending files are listed as not included.
+## Check-in and Discussion
+
+The preview shows the files, work item, state change, changeset comment, proposed Discussion entry and test result. It lists excluded files separately. The user approves the preview before Cockpit sends the change. The confirmation code is tied to that preview.
+
+For a direct check-in, Cockpit verifies the new changeset on the server. For a [gated check-in](setup.md#gated-check-ins), it first matches the validation build to the shelveset and waits for success. In both cases, Cockpit links the confirmed changeset to the work item, comments on the link and posts in Discussion. The preview uses a placeholder for the changeset ID.
+
+| Action | Work item state | Discussion |
+|---|---|---|
+| Associate | Unchanged | `Associated with changeset <id>: <comment>` |
+| Resolve | Changes according to the work item process | `Resolved with changeset <id>: <comment>` |
+
+The message preserves the final server comment, including `***NO_CI***` if the server added it.
 
 ## Measured results
 
@@ -99,7 +110,8 @@ We measured these times across several Dynamics releases with [fictitious client
 | A real client | 7,000 files and six packages, third-party ones included: download 1.5 minutes, build 7 minutes with no errors, database 9 minutes, index 1 minute. Nothing in the index was missing |
 | Exact "where is it used" | On a real client, three of its methods: 97 uses in the code, 97 found, on the same objects. Each answer in under two seconds. Microsoft's 161 packages take about an hour and a half, once per version, then a client takes 6 minutes |
 | Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. The check-in can associate the work item or resolve it. |
-| Merges | On an authorized client's TFVC project, we selected one changeset, built the receiving copy and completed a gated UAT check-in. Both files matched the selected source revision. We linked the work item separately and verified its state was unchanged. |
+| Merges | On an authorized client's TFVC project, we selected one changeset, built the receiving copy and completed a gated UAT check-in. Both files matched the selected source revision. We added the link and Discussion entry manually and verified that the work item's state stayed unchanged. |
+| Check-in automation | We tested the new link and Discussion updates for direct and gated check-ins offline with simulated Azure DevOps responses. |
 
 Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests and the browser, add 12 GB of Dynamics programs per version and about 2 GB of database per client. The exact "where is it used" search is optional, and adds about 1.5 GB per version and as much per client.
 

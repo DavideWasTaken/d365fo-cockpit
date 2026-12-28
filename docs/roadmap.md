@@ -4,7 +4,7 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 
 ## Features
 
-All of these work today. "Real client" means the source and the Azure DevOps organization of an authorized client. The others were tried with fictitious clients, on a real Azure DevOps Server with TFVC.
+"Real client" means the source and Azure DevOps organization of an authorized client. The table distinguishes those runs from tests with fictitious clients and offline simulations.
 
 | Feature | What it does | Tried on |
 |---|---|---|
@@ -17,7 +17,8 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 | X++ index | Microsoft standard shared per version, plus every model of the client | Real client |
 | Local database and SysTest | One database per client, on the shared Dynamics programs. No IIS, Docker or sign-in | Real client |
 | Dynamics in the browser | The client's forms in Chrome, with IIS Express | Real client |
-| Work items and check-in | Review the files, comment and work item before approving the check-in | Real client for gated check-in and association, fictitious clients for resolve |
+| Work items and check-in | Review the files, changeset comment, work item and proposed Discussion entry before approving | Real client |
+| [Check-in automation](how-it-works.md#check-in-and-discussion) | Track gated validation by shelveset. For direct and gated check-ins, verify the final changeset, link it and post in Discussion | Offline tests with simulated Azure DevOps responses |
 | [Branch merges](#branch-merges) | Merge selected TFVC changesets, build locally and choose whether to repeat the UI test | Real client |
 | Exact "where is it used" | Every use of an object in code and metadata, from Microsoft's own compiler. Optional: without it the search is by name | Real client |
 | Several clients open in Chrome | One site, sign-in and database per client, at the same time | Real client |
@@ -27,7 +28,7 @@ All of these work today. "Real client" means the source and the Azure DevOps org
 
 | Feature | Status |
 |---|---|
-| Gated check-in tracking | Show the validation build, final changeset and work item link together. Today these require separate checks in Azure DevOps. |
+| Verify automated updates on a real project | Confirm the changeset link, Discussion entry and work item state after an authorized gated check-in. |
 
 ## How local tests run
 
@@ -85,7 +86,7 @@ Knowing which version each environment runs, making the deployable package and a
 - The hooks do not check shell commands that change read-only packages or Microsoft files. Review the pending changes before a check-in.
 - Exact "where is it used" searches require `prepare_references` once per Dynamics version and an up-to-date client index. Before then, searching by name can miss uses. Microsoft's test packages are left out. After a build, follow the warning in `find_references` and call [`refresh_references`](setup.md#after-a-code-change) when needed.
 - Microsoft's labels are indexed in en-US and it only, plus the languages of the client's own label files.
-- A real gated TFVC merge on Azure DevOps Services passed validation and produced a UAT changeset. Cockpit reported a command error when TFVC queued the shelveset. We verified the changeset after the build and linked the work item separately. Local pending changes can remain after a gated check-in.
+- A real gated TFVC merge passed validation and produced a UAT changeset. We added the work item link and Discussion entry manually. The automation added afterward has been tested offline. Local pending changes can remain after a [gated check-in](setup.md#gated-check-ins).
 - New Azure DevOps organizations have the creation of TFVC repositories turned off: Organization settings, Repositories. Existing repositories are not affected.
 - In Claude Code, hooks ask for approval before check-in. Without a person present, they stopped the check-in in both default mode and the mode that skips permissions.
 - In Codex, review the plugin hooks with `/hooks` or in Settings > Hooks. If the hooks change, review them again. Open the receiving copy after approval. Codex requires a user message after the preview in that conversation. Both refusal and submission were verified with a real client.
@@ -110,4 +111,4 @@ Knowing which version each environment runs, making the deployable package and a
 | One client per conversation | Fixed at `open_client` | What Claude read about one client cannot end in the code of another |
 | Test data | Each try creates its own records, and nothing is cleaned | No copies of the database, and no leftovers to depend on |
 | Credentials | Encrypted by Windows, one per client | Never shared between clients |
-| Check-in | Always confirmed by a person | After reviewing files and comment |
+| Check-in | Always confirmed by a person | After reviewing the files, work item, changeset comment and Discussion entry |

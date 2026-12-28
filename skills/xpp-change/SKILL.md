@@ -92,19 +92,21 @@ Never say something is tested when it was only built.
 
 Only for clients linked to Azure DevOps. Never start it by yourself, and never pick for the user. Confirm the active working copy before preview and again before sending. If the branch changes, stop and get a new preview and approval for the intended target. Secondary copies accept only whole TFVC merges through the `merge-branches` workflow.
 
-1. Call `work_items`, with `search` if the user named a topic. Then ask three things in one message: which work item, whether to associate it (only the link) or resolve it (it also changes state, for example to Closed), and which comment. Propose the work item that fits best, if there is one, and a comment of one line that says what changes for the business.
+1. Call `work_items`, with `search` if the user named a topic. Confirm the work item, action and changeset comment together. Both actions link the changeset and post in Discussion. Associate keeps the current state. Resolve changes it according to the work item process. Propose the best matching item and a one-line comment that says what changes for the business.
 2. Call `check_in` with the answers, without `code`. In `files` put every file of this change and nothing else, labels and test classes included. It sends nothing. If it lists files that are NOT included, tell the user: they stay pending, and the build and the tests ran with them too. It refuses when the tests did not pass: go back to the code. If they cannot pass here, for example because they need the client's data, say which ones and why, and use `testsNotPassed` only if the user asks to send it anyway. If one of them belongs to this change, add it and call again.
 3. Read `check-in.diff`, whose path is in the answer, then show the user this summary, written from the differences and not from memory:
    - the exact destination branch from the preview
    - one line per file: its name, new, changed or deleted, and what changes in it in plain words
-   - the work item, what happens to its state, the comment and the test result
+   - the work item, action, effect on its state, changeset comment and test result
+   - the proposed Discussion entry, `Associated with changeset <id>: <comment>` or `Resolved with changeset <id>: <comment>`. Cockpit uses the final ID and server comment, including `***NO_CI***` if present.
    - which files are test classes: the user decides whether they go too
 
    If every line of a file differs, its line endings changed: restore them, build again and start over.
 4. Ask for a clear yes to that list. "Looks good" about the code is not a yes to the check-in.
 5. After the yes, call `check_in` again with the same answers and the `code`. If anything changed in between it refuses: show the new summary and ask again.
-6. Report the changeset number, the files that were sent, whether the work item is linked, and its state.
+6. If TFVC queues a gated shelveset, report that validation is pending. Call `progress` while the job runs. Cockpit matches the build to the shelveset and waits for success. For both direct and gated check-ins, it verifies the final changeset before linking it, commenting on the link and posting in Discussion.
+7. Report the final changeset number, files sent, work item link, Discussion entry and work item state. If any step fails or is unclear, stop and say what still needs verification in Azure DevOps. Never resubmit the check-in to repair a missing link or comment.
 
-If the server refuses because of a conflict or policy, report the message and stop. A gated shelveset submitted for validation is pending. Do not retry the check-in. Verify the final changeset and work item link after validation. Never bypass the policy or run `tf` yourself. Move changes between branches only when the user asks, following `merge-branches`.
+If the server refuses because of a conflict or policy, report the message and stop. Never bypass the policy or run `tf` yourself. Leave any local pending changes for review. Move changes between branches only when the user asks, following `merge-branches`.
 
 When the user has finished looking at the site, call `dynamics` with `close`.

@@ -117,7 +117,11 @@ For a merge in chat, choose whether to repeat the UI test locally or go straight
 
 On secondary copies, omit `-Files` and review the whole merge. During preview and again before sending, Cockpit checks that every pending item carries the TFVC `Merge` flag. It rejects ordinary edits, mixed submissions and unresolved conflicts. A resolved file can carry both `Merge` and `Edit`, so review its diff too. The guard applies to Cockpit check-ins. Other tools use the permissions and policies configured in Azure DevOps.
 
-If TFVC reports that a gated shelveset was submitted for validation, the check-in is pending even if the command reports an error. Follow the build in Azure DevOps. Avoid submitting it again. When validation finishes, check the target changeset and the work item link separately.
+## Gated check-ins
+
+If TFVC submits a shelveset for validation, the check-in is pending. Cockpit matches the build to that shelveset and waits. Call `progress` while the job is running. After validation succeeds, Cockpit verifies the changeset on the receiving branch before updating the [work item and Discussion](how-it-works.md#check-in-and-discussion).
+
+If the result is unclear or a later step fails, do not resubmit. Check the build, final changeset, work item link, Discussion and state separately in Azure DevOps. Cockpit leaves any local pending changes in place for review.
 
 ## Dynamics in the browser
 

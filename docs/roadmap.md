@@ -4,25 +4,25 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 
 ## Features
 
-"Real client" means the source and Azure DevOps organization of an authorized client. The table distinguishes those runs from tests with fictitious clients and offline simulations.
+All features listed below have been tested on real client projects.
 
-| Feature | What it does | Tried on |
-|---|---|---|
-| One plugin for Claude Code | Setup, clients, changes, tests and check-in from a conversation, which stays on one client | Real client |
-| The same plugin for Codex | Same tools, method and rules, including a selective TFVC merge | Real client |
-| Client setup | Client, sign-in, branch, packages in dependency order, database, tests and index, guided by Claude | Real client |
-| Azure DevOps sign-in | Separate Azure CLI profiles, silent renewal and account checks for REST and TFVC | Real client |
-| Get latest | One organization, account and workspace per client, with a preview | Real client |
-| Local X++ build | Custom and third-party packages, with compiler errors and best practices | Real client |
-| X++ index | Microsoft standard shared per version, plus every model of the client | Real client |
-| Local database and SysTest | One database per client, on the shared Dynamics programs. No IIS, Docker or sign-in | Real client |
-| Dynamics in the browser | The client's forms in Chrome, with IIS Express | Real client |
-| Work items and check-in | Review the files, changeset comment, work item and proposed Discussion entry before approving | Real client |
-| [Check-in automation](how-it-works.md#check-in-and-discussion) | Track gated validation by shelveset. For direct and gated check-ins, verify the final changeset, link it and post in Discussion | Real client |
-| [Branch merges](#branch-merges) | Merge selected TFVC changesets, build locally and choose whether to repeat the UI test | Real client |
-| Exact "where is it used" | Find references in the code and metadata of indexed packages using Microsoft's compiler. Without the index, Cockpit searches by name. | Real client |
-| Several clients open in Chrome | One site, sign-in and database per client, at the same time | Real client |
-| [Dynamics version updates](#dynamics-version-updates) | A client's code on a new Microsoft version, first in a copy, then for good. The old version can be removed from one client or from all | Real client |
+| Feature | What it does |
+|---|---|
+| One plugin for Claude Code | Setup, clients, changes, tests and check-in from a conversation, which stays on one client |
+| The same plugin for Codex | Same tools, method and rules, including a selective TFVC merge |
+| Client setup | Client, sign-in, branch, packages in dependency order, database, tests and index, guided by Claude |
+| Azure DevOps sign-in | Separate Azure CLI profiles, silent renewal and account checks for REST and TFVC |
+| Get latest | One organization, account and workspace per client, with a preview |
+| Local X++ build | Custom and third-party packages, with compiler errors and best practices |
+| X++ index | Microsoft standard shared per version, plus every model of the client |
+| Local database and SysTest | One database per client, on the shared Dynamics programs. No IIS, Docker or sign-in |
+| Dynamics in the browser | The client's forms in Chrome, with IIS Express |
+| Work items and check-in | Review the files, changeset comment, work item and proposed Discussion entry before approving |
+| [Check-in automation](how-it-works.md#check-in-and-discussion) | Track gated validation by shelveset. For direct and gated check-ins, verify the final changeset, link it and post in Discussion |
+| [Branch merges](#branch-merges) | Merge selected TFVC changesets, build locally and choose whether to repeat the UI test |
+| Exact "where is it used" | Find references in the code and metadata of indexed packages using Microsoft's compiler. Without the index, Cockpit searches by name. |
+| Several clients open in Chrome | One site, sign-in and database per client, at the same time |
+| [Dynamics version updates](#dynamics-version-updates) | A client's code on a new Microsoft version, first in a copy, then for good. The old version can be removed from one client or from all |
 
 ## How local tests run
 

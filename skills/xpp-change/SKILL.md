@@ -10,6 +10,7 @@ The tools come from the `dynamics-365` MCP server. Work through the steps in ord
 ## 1. Open the client and understand
 
 - Call `open_client` with the client the user named. If it says the client is not ready, follow the `d365-setup` skill first.
+- Check the active branch and ordinary check-in destination in the reply. Before ordinary edits, open the primary working copy, even if the last investigation was on a secondary branch. Keep merge conflict resolution on the receiving copy.
 - Restate the expected behaviour as checks: input, action, expected result. Include one case that must keep working as before. Show them to the user in a few lines and go on.
 - If the request is a failing build, build first and start from the real error.
 - Resolve technical questions from the source. Ask about unclear business rules and, only when creating an object, naming choices the model does not settle.
@@ -87,11 +88,12 @@ Never say something is tested when it was only built.
 
 ## 8. Check-in
 
-Only for clients linked to Azure DevOps. Never start it by yourself, and never pick for the user.
+Only for clients linked to Azure DevOps. Never start it by yourself, and never pick for the user. Confirm the active working copy before preview and again before sending. If the branch changes, stop and get a new preview and approval for the intended target. Secondary copies accept only whole TFVC merges through the `merge-branches` workflow.
 
 1. Call `work_items`, with `search` if the user named a topic. Then ask three things in one message: which work item, whether to associate it (only the link) or resolve it (it also changes state, for example to Closed), and which comment. Propose the work item that fits best, if there is one, and a comment of one line that says what changes for the business.
 2. Call `check_in` with the answers, without `code`. In `files` put every file of this change and nothing else, labels and test classes included. It sends nothing. If it lists files that are NOT included, tell the user: they stay pending, and the build and the tests ran with them too. It refuses when the tests did not pass: go back to the code. If they cannot pass here, for example because they need the client's data, say which ones and why, and use `testsNotPassed` only if the user asks to send it anyway. If one of them belongs to this change, add it and call again.
 3. Read `check-in.diff`, whose path is in the answer, then show the user this summary, written from the differences and not from memory:
+   - the exact destination branch from the preview
    - one line per file: its name, new, changed or deleted, and what changes in it in plain words
    - the work item, what happens to its state, the comment and the test result
    - which files are test classes: the user decides whether they go too

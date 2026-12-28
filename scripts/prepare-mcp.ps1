@@ -107,9 +107,13 @@ Write-Config $dir "$clientDir\PackagesLocalDirectory" 'custom' @{
 }
 # A server that was killed leaves -wal files. Next to a fresh copy they would corrupt it, so the old index goes first.
 try { Remove-Item "$dir\data\*.db*" } catch { throw "The index of $Client is in use. Another conversation has this client open: close it first." }
+# A partial copy already contains a database, even before any custom model is indexed.
+$incomplete = "$dir\data\index-incomplete"
+[IO.File]::WriteAllText($incomplete, '')
 Copy-Item "$standardIndex\data\*.db" "$dir\data" -Force
 Invoke-Index $dir
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 ConvertTo-Json -InputObject $models -Compress | & $node --disable-warning=ExperimentalWarning "$PSScriptRoot\..\mcp\repair-index.mjs"
 if ($LASTEXITCODE -ne 0) { throw "$Client : X++ index verification failed." }
+Remove-Item -LiteralPath $incomplete
 Write-Host "$Client : index ready in $([int]((Get-Date) - $start).TotalSeconds) s"

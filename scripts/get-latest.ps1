@@ -1,5 +1,5 @@
 # Gets the latest X++ source of one client from its own Azure DevOps organization (TFVC).
-# Read-only on the server: it never checks in. Local edits are kept, and conflicts are reported.
+# The first preview registers a private TFVC workspace. No check-in. Local edits are kept, and conflicts are reported.
 #
 #   .\get-latest.ps1 -Client Contoso -Collection https://dev.azure.com/contoso -Branch '$/ERP/Trunk/Main'   first time
 #   .\get-latest.ps1 -Client Contoso -Preview    shows what would change
@@ -46,5 +46,5 @@ try {
     Invoke-Tf $get -Allowed 0, 1
     $tfOutput | Select-Object -Last 15 | ForEach-Object { Write-Host "  $_" }
     if ($tfExit -eq 1) { Write-Host "$Client : completed with conflicts or warnings, see above."; exit 1 }
-    Write-Host "$Client : $(if ($Preview) { 'preview done, nothing changed' } else { 'up to date' }) ($($cfg.tfvc.branch))"
+    Write-Host "$Client : $(if ($Preview) { 'preview done, no source files changed' } else { 'up to date' }) ($($cfg.tfvc.branch))"
 } finally { Pop-Location }

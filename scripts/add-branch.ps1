@@ -1,5 +1,5 @@
 # Adds another branch of a client, such as UAT, as a working copy of its own: same version, packages and sign-in,
-# with its own source, workspace and local database. Only for who merges: a client works with one branch too. Connects to nothing.
+# with its own source, workspace and local database for comparisons or merges. This step only creates the local configuration.
 #   .\add-branch.ps1 -Client Contoso -Name UAT -Branch '$/ERP/Trunk/UAT'   creates Contoso-UAT, which receives merges from the branch of Contoso
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client,

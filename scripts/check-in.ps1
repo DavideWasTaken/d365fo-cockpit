@@ -14,6 +14,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\azure-devops.ps1"
+# The primary working copy owns ordinary check-ins. add-branch records its name and branch.
+$mergeOnly = $cfg.branchOf -or $cfg.tfvc.mergeFrom
+if ($mergeOnly -and $Files) {
+    throw "$Client ($($cfg.tfvc.branch)) is merge-only. Use $($cfg.branchOf) ($($cfg.tfvc.mergeFrom)) for ordinary check-ins. Submit a complete merge without -Files. Nothing was sent."
+}
 Connect-Tfvc
 if (Test-Path "$clientDir\build\needs-build") { throw "$Client has changes without a green build. Run build.ps1 -Client $Client -Changed first." }
 $tests = if (-not (Test-Path "$clientDir\run\database-ready")) { 'NOT RUN: this client has no local database' }
@@ -31,6 +36,13 @@ try {
     Assert-Workspace
     $changes = @(Get-PendingChanges)
     if (-not $changes) { Write-Host "$Client : nothing to check in"; return }
+    # Check every pending item on both preview and send, before filtering the list.
+    if ($mergeOnly) {
+        $ordinary = @($changes | Where-Object { $_.chg -notmatch '\bMerge\b' })
+        if ($ordinary) {
+            throw "$Client ($($cfg.tfvc.branch)) is merge-only. These changes are outside the merge: $($ordinary.item -join ', '). Use $($cfg.branchOf) ($($cfg.tfvc.mergeFrom)) for ordinary changes. Nothing was sent."
+        }
+    }
 
     # Only the files of this change go. A new folder goes with its first file.
     $wanted = @(ConvertTo-BranchPath $Files)

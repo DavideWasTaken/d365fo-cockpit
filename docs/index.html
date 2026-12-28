@@ -143,7 +143,7 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
 
 <section class="stackbg" id="how"><div class="wrap">
   <h2>One copy of Dynamics, one environment per client</h2>
-  <p>Microsoft's files are stored once per version. Each client is a thin layer on top, with only what belongs to it, so two clients can be tested at the same time. The database starts empty, and the AI creates the data a test needs.</p>
+  <p>Microsoft's files are stored once per version. Each client or branch has its own build and an initially empty test database. If a task works in DEV but fails in UAT, <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/how-it-works.md#compare-dev-and-uat">repeat it on both local copies</a> with the same test data.</p>
   <div class="stack">
     <div class="client"><h3>Client A</h3><ul><li>X++ source</li><li>Index for the AI</li><li>Local build</li><li>Database and web address</li></ul></div>
     <div class="client on"><h3>Client B, open in this conversation</h3><ul><li>X++ source</li><li>Index for the AI</li><li>Local build</li><li>Database and web address</li></ul></div>

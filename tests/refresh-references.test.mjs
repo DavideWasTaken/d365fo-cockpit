@@ -10,8 +10,7 @@ const node = path.join(tools, 'node24', 'node.exe');
 const sdk = path.join(tools, 'mcp/node_modules/@modelcontextprotocol/sdk');
 const installed = fs.existsSync(node) && fs.existsSync(path.join(sdk, 'dist/esm/client/index.js'));
 
-test('refresh_references only refreshes the open client after a successful build', async t => {
-    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+async function cockpit(t) {
     const load = file => import(pathToFileURL(path.join(sdk, 'dist/esm', file)));
     const { Client } = await load('client/index.js');
     const { StdioClientTransport } = await load('client/stdio.js');
@@ -41,8 +40,11 @@ test('refresh_references only refreshes the open client after a successful build
         import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
         import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
         const server = new Server({name:'fixture', version:'1'}, {capabilities:{tools:{}}});
-        server.setRequestHandler(ListToolsRequestSchema, () => ({tools:[{name:'find_references', inputSchema:{type:'object'}}]}));
-        server.setRequestHandler(CallToolRequestSchema, () => ({content:[{type:'text', text:'_Source: xref SQLite file (fixture)_'}]}));
+        server.setRequestHandler(ListToolsRequestSchema, () => ({tools:['find_references','get_workspace_info','axdb_sql'].map(name => ({
+            name, description: name === 'axdb_sql' ? 'Read-only live AxDB SQL on the dev VM.' : name, inputSchema:{type:'object'}
+        }))}));
+        server.setRequestHandler(CallToolRequestSchema, ({params}) => ({content:[{type:'text', text:
+            params.name === 'get_workspace_info' ? JSON.stringify({config:process.env.D365FO_CONFIG, pid:process.pid}) : '_Source: xref SQLite file (fixture)_'}]}));
         await server.connect(new StdioServerTransport());
     `);
     write('scripts/prepare-references.ps1', `
@@ -54,9 +56,12 @@ test('refresh_references only refreshes the open client after a successful build
         [IO.File]::WriteAllText("$dir/mcp/data/references.db", 'updated')
     `);
     write('versions/10.0.1/references.db');
-    for (const name of ['Other', 'Example']) {
+    for (const name of ['Other', 'Example', 'Example-UAT']) {
         const dir = 'clients/' + name + '/';
-        write(dir + 'client.json', JSON.stringify({ name, version: '10.0.1', packages: ['Shop'] }));
+        const branchOf = name === 'Example-UAT' ? 'Example' : undefined;
+        const tfvc = { collection: 'https://example.invalid', branch: '$/ERP/' + (branchOf ? 'Acceptance' : 'Main') };
+        if (branchOf) tfvc.mergeFrom = '$/ERP/Main';
+        write(dir + 'client.json', JSON.stringify({ name, branchOf, tfvc, version: '10.0.1', packages: ['Shop'] }));
         write(dir + 'mcp/d365fo-mcp.json', JSON.stringify({ workspace: { modelName: 'Shop', models: ['Shop'] } }));
         write(dir + 'src/Metadata/Shop/Descriptor/Shop.xml', '<AxModelInfo><Name>Shop</Name></AxModelInfo>');
         write(dir + 'mcp/data/xpp-metadata.db');
@@ -70,6 +75,82 @@ test('refresh_references only refreshes the open client after a successful build
     }));
     const call = (name, args = {}) => client.callTool({ name, arguments: args });
     const text = result => result.content.map(c => c.text).join('\n');
+    return { client, root, call, text, write };
+}
+
+test('ordinary check-ins stay on the main profile even after opening another branch', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, text } = await cockpit(t);
+    const open = client => call('open_client', { client });
+    const main = await open('Example');
+    assert.match(text(main), /Ordinary check-ins: Example .*Main/);
+    const other = await open('Example-UAT');
+    assert.match(text(other), /Acceptance/);
+    assert.match(text(other), /merge-only/i);
+    assert.match(text(other), /Ordinary check-ins: Example .*Main/);
+    const result = await call('check_in', { workItem: 1, action: 'associate', comment: 'Example', files: ['Shop/Shop/AxClass/Rule.xml'] });
+    assert.ok(result.isError);
+    assert.match(text(result), /merge-only/i);
+    assert.doesNotMatch(text(await open('Example')), /merge-only/i);
+});
+
+test('SQL tool identifies the local test database before and after branch selection', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { client, call } = await cockpit(t);
+    for (const name of [undefined, 'Example', 'Example-UAT']) {
+        if (name) assert.ok(!(await call('open_client', { client: name })).isError);
+        const sql = (await client.listTools()).tools.find(tool => tool.name === 'axdb_sql');
+        assert.match(sql.description, /local test database/);
+        assert.match(sql.description, /contract.*status/);
+    }
+});
+
+for (const target of ['Example', 'Example-UAT']) for (const fails of [false, true]) {
+    test(`DEV stays available when preparing ${target} ${fails ? 'fails' : 'succeeds'}`, async t => {
+        if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+        const { root, call, text, write } = await cockpit(t);
+        write('scripts/prepare-client.ps1', `
+            param([string]$Client)
+            if ($Client -ne '${target}') { throw 'Wrong target' }
+            ${fails ? "throw 'Simulated preparation failure'" : 'Write-Host "$Client : ready"'}
+        `);
+        const opened = await call('open_client', { client: 'Example' });
+        assert.ok(!opened.isError, text(opened));
+        const workspace = async () => JSON.parse(text(await call('get_workspace_info')));
+        const before = await workspace();
+        const result = await call('prepare_client', { client: target });
+        assert.equal(!!result.isError, fails, text(result));
+        if (fails) assert.match(text(result), /Simulated preparation failure/);
+        else assert.ok(text(result).includes(target + ' : ready'));
+        const after = await workspace();
+        assert.equal(after.config, path.join(root, 'clients/Example/mcp/d365fo-mcp.json'));
+        if (target === 'Example-UAT') assert.equal(after.pid, before.pid);
+        assert.match(text(result), /^Active X\+\+ client: Example$/m);
+    });
+}
+
+test('a failed index rebuild cannot reconnect or open a partial index', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, text, write } = await cockpit(t);
+    write('scripts/prepare-client.ps1', `
+        param([string]$Client)
+        [IO.File]::WriteAllText("$env:D365_ROOT/clients/$Client/mcp/data/index-incomplete", '')
+        throw 'Simulated index failure'
+    `);
+    const args = { client: 'Example' };
+    assert.ok(!(await call('open_client', args)).isError);
+    const failure = await call('prepare_client', args);
+    assert.match(text(failure), /Simulated index failure/);
+    assert.doesNotMatch(text(failure), /Active X\+\+ client/);
+    assert.ok((await call('get_workspace_info')).isError);
+    const retry = await call('open_client', args);
+    assert.ok(retry.isError);
+    assert.match(text(retry), /prepare_client/);
+});
+
+test('refresh_references only refreshes the open client after a successful build', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { client, root, call, text, write } = await cockpit(t);
     const refresh = () => call('refresh_references');
     const lookup = () => call('find_references', { targetName: 'Order', targetType: 'table' });
     const tool = (await client.listTools()).tools.find(t => t.name === 'refresh_references');

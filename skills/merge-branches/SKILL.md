@@ -7,11 +7,11 @@ description: Move X++ changes between the Azure DevOps branches of a Dynamics 36
 
 A merge is done on this PC, built and tested there, and sent with a check-in after the user's yes. The receiving branch is a working copy of its own, for example `Contoso-UAT` for `Contoso`.
 
-Not every user merges. If the client has only its development branch here, do not add another one by yourself: ask whether the user does the merges into it. If someone else does, stop.
+For a comparison alone, follow the local branch comparison in `d365-setup`. A request to diagnose a difference or list candidates authorizes no merge or check-in. Only add a working copy when the user asks for it or confirms that they handle merges into that branch.
 
 ## 1. Open the receiving branch
 
-1. If it is not on this PC and the user does the merges: `browse_azure_devops` to find it, `add_branch`, `get_latest` with `preview`, `get_latest`, `prepare_client`. The preparation takes about 10 minutes, once.
+1. If the receiving branch is missing, follow the working copy steps in `d365-setup`. If the user has not said who handles these merges, ask before adding a branch for that purpose.
 2. `open_client` with the receiving branch. A conversation can move between the branches of the same client. Finish or tell the user about unbuilt changes before leaving one.
 
 To bring a hotfix back from UAT to development, open the development branch and give `from` with the UAT branch.
@@ -35,8 +35,10 @@ To bring a hotfix back from UAT to development, open the development branch and 
 
 ## 4. Build, test, check in
 
+Only the primary profile accepts ordinary check-ins. On a secondary copy all pending items must carry the TFVC `Merge` flag. If there are unrelated edits, report them and stop. Never discard changes to make the check pass.
+
 1. `build_and_test`. A failure often means that a changeset left behind is needed: name it, and ask. Do not write new code into this branch to make it compile, unless the user agrees.
 2. Check in as in step 8 of the `xpp-change` skill, without `files`: the files of a merge always go together. Ask for work item, associate or resolve, and comment. Propose the work item the changesets came from, and a comment that names the source branch and the changesets.
 3. In the summary give one line per file, say which conflicts were settled and how, and what stays behind.
 
-The rules of the branch belong to the client. If the server refuses, because of a policy or a gated build, report the message and stop. Never bypass it. A check-in moves the code: installing it in the environment is a separate step that this does not do.
+The rules of the branch belong to the client. If the server refuses, because of a policy or a gated build, report the message and stop. Never bypass it. A check-in moves the code. Deployment is separate. After a successful merge check-in, reopen the primary working copy for development.

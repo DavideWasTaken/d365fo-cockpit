@@ -41,7 +41,7 @@ What this does not cover: batch jobs, reports and integrations. Forms are tried 
 
 ## Branch merges
 
-A client works with its development branch alone. Who also does the merges adds the other branch as a second working copy, such as `Contoso-UAT`, with its own source, workspace and local database.
+You can [add a second working copy](setup.md#add-a-second-branch), such as `Contoso-UAT`, to investigate a problem before deciding whether to merge. Each branch has its own source, workspace, index, build and local test database. [Compare DEV and UAT](how-it-works.md#compare-dev-and-uat) by repeating the same steps with matching test data.
 
 - The rules belong to the client: the branches and what is not merged yet are read from the server.
 - The user picks changesets or a work item. The merge happens on this PC, is built and tested there, and is sent with the usual check-in.

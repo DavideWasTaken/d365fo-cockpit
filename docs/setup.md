@@ -73,6 +73,8 @@ Use `progress` while `prepare_client` runs. The phase count reflects whether a r
 
 During indexing, Cockpit checks the package descriptors against the index. It retries missing models individually, including those that contain only extensions. It also checks tiles, label file definitions and assembly references in models that were only partly indexed. This includes read-only packages and leaves the translation files alone.
 
+If indexing stops before verification finishes, Cockpit marks that copy's index as incomplete. Correct the reported error and run `prepare_client` again. The copy becomes available after verification succeeds. Preparing another branch keeps your current X++ session open, even if preparation fails.
+
 With the compiler index installed, `find_references` shows matching client references before the general results. The extra section counts uses in the configured packages, including read-only ones, before limiting the sample to the requested number of rows (default 50, maximum 500). Code and metadata uses can appear in both sections. Do not add the two counts together. The original search still works when the compiler index is unavailable.
 
 ### After a code change
@@ -93,18 +95,25 @@ The MCP `status` tool attempts silent renewal, checks the saved identity and rea
 
 If you see `CHECK`, you can still work locally. For an authentication error, use `sign_in_azure_devops` for the affected client and repeat `status`. For a permissions error, verify the account and its access to the branch. A network failure leaves access unverified.
 
-### Optional merge branches
+### Add a second branch
 
-**Only if you also do the merges**, add the other branch as a second working copy. Without it, the client simply has its development branch:
+Keep just the development branch unless you want to [compare DEV and UAT](how-it-works.md#compare-dev-and-uat) or merge changes. A second working copy shares the client's sign-in and starts with the same Dynamics version and packages. It has its own source, build, X++ index and local test database.
+
+The primary client's `tfvc.branch` in `client.json` sets the ordinary check-in destination. `add_branch` records the primary profile in `branchOf` and its TFVC path in `tfvc.mergeFrom`. Cockpit uses the saved relationship regardless of branch names. Switching copies changes the active workspace and leaves the ordinary check-in destination in place.
+
+The first preview registers the private TFVC workspace `cockpit-Contoso-UAT` on Azure DevOps. Administrators can see it. Review the preview and [check the build](#verify-the-build-before-choosing-a-version) before downloading the source.
 
 ```powershell
 .\scripts\add-branch.ps1 -Client Contoso -Name UAT -Branch '$/ERP/Trunk/UAT'
+.\scripts\get-latest.ps1 -Client Contoso-UAT -Preview
+.\scripts\check-client-version.ps1 -Client Contoso-UAT
 .\scripts\get-latest.ps1 -Client Contoso-UAT
 .\scripts\prepare-client.ps1 -Client Contoso-UAT
-.\scripts\merge.ps1 -Client Contoso-UAT
 ```
 
-The last line lists what is not merged yet and changes nothing. `merge.ps1` explains the rest at its top.
+These steps leave both branches unchanged on the server. To see which changesets could explain a difference, run `.\scripts\merge.ps1 -Client Contoso-UAT -Action List`. This only lists candidates. It applies no changes and performs no check-in.
+
+On secondary copies, omit `-Files` and review the whole merge. During preview and again before sending, Cockpit checks that every pending item carries the TFVC `Merge` flag. It rejects ordinary edits, mixed submissions and unresolved conflicts. A resolved file can carry both `Merge` and `Edit`, so review its diff too. The guard applies to Cockpit check-ins. Other tools use the permissions and policies configured in Azure DevOps.
 
 ## Dynamics in the browser
 
@@ -113,7 +122,7 @@ Optional: builds and tests do not need it. Microsoft's own web site runs in IIS 
 **Once per PC**, register an application in Microsoft Entra, in *your own* company and never in a client's:
 
 1. In the [Entra admin center](https://entra.microsoft.com), App registrations, New registration: any name, accounts of this organization only.
-2. Add a redirect address of type *Web* for each client: `https://localhost:<port>/`. The port is the client's MCP port plus 41300, so 3002 becomes 44302. `start-dynamics.ps1` prints the address.
+2. Add a *Web* redirect address of the form `https://localhost:<port>/` for each working copy, including each branch you open in the browser. Add 41300 to the copy's MCP port, so 3002 becomes 44302. `start-dynamics.ps1` prints the address.
 3. Write the identifiers and your user in `C:\D365\sign-in.json`. There is no secret to create.
 
 ```json

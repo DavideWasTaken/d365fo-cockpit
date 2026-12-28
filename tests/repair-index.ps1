@@ -22,6 +22,7 @@ function Assert-FailedIndex([string]$FileName) {
     if (-not $LASTEXITCODE -or "$report" -notlike "*$FileName*" -or "$report" -match 'index ready') {
         throw "Expected a failed check for $FileName. $report"
     }
+    if (-not (Test-Path -LiteralPath "$client\mcp\data\index-incomplete")) { throw 'Failed index still looks ready.' }
 }
 
 function Invoke-Repair {
@@ -103,6 +104,8 @@ db.close();
     Write-FixtureFile "$source\Shop\Shipping\AxLabelFile\Bad.label.txt" 'MissingLanguage=Example'
     Assert-FailedIndex 'Bad.label.txt'
     Remove-Item -LiteralPath "$source\Shop\Shipping\AxLabelFile\Bad.label.txt"
+    $report = & powershell.exe -NoProfile -NonInteractive -File $prepare -Client Example
+    if ($LASTEXITCODE -or (Test-Path -LiteralPath "$client\mcp\data\index-incomplete")) { throw "Index retry did not recover. $report" }
 
     # The indexer can record a file and a bare symbol even though the extension did not parse.
     Write-FixtureFile "$source\Vendor\Addon\AxTableExtension\Order.Invalid.xml" '<Unexpected/>'

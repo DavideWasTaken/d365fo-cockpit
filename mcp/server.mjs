@@ -26,12 +26,14 @@ const { ListToolsRequestSchema, CallToolRequestSchema } = await load('types.js')
 
 const clientDir = (name) => path.join(root, 'clients', name);
 const has = (name, ...parts) => fs.existsSync(path.join(clientDir(name), ...parts));
+const indexReady = name => has(name, 'mcp', 'data', 'xpp-metadata.db') && !has(name, 'mcp', 'data', 'index-incomplete');
 const listFolder = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
 const clientNames = () => listFolder(path.join(root, 'clients')).filter((n) => has(n, 'client.json'));
 const versions = () => listFolder(path.join(root, 'versions'));
 const readClient = (name) => JSON.parse(fs.readFileSync(path.join(clientDir(name), 'client.json'), 'utf8').replace(/^\uFEFF/, ''));
 
 const family = (name) => readClient(name).branchOf ?? name;   // Contoso and its branch Contoso-UAT belong together
+const mergeOnly = c => Boolean(c.tfvc?.branch && (c.branchOf || c.tfvc.mergeFrom));
 
 let open;          // the client of this conversation
 let xpp;           // connection to that client's d365fo-mcp server
@@ -65,6 +67,8 @@ async function startXpp(config, database, modelEnv) {
     const connection = new Client(identity);
     await connection.connect(transport);
     const { tools } = await connection.listTools();
+    const sql = tools.find(t => t.name === 'axdb_sql');
+    if (sql) sql.description = 'Read-only SQL on the local test database of the active working copy. Fetch contract first, then use status to verify the database after switching branches.';
     return { connection, tools: tools.filter((t) => !hidden.has(t.name)) };
 }
 
@@ -80,6 +84,7 @@ async function toolsBeforeOpening() {
 }
 
 async function connect(name, profile = selectNaming(clientDir(name), name === open ? naming?.model : undefined)) {
+    if (!indexReady(name)) throw new Error(`The X++ index of ${name} is incomplete. Run prepare_client again.`);
     // Keep prepare's grounding tokens alive when a second lookup confirms the same settings.
     const reuse = xpp && open === name && JSON.stringify(naming.env) === JSON.stringify(profile.env);
     if (reuse) { naming = profile; return; }
@@ -124,7 +129,8 @@ function describe(name) {
         referenceState(clientDir(name)).message,
         c.tfvc?.branch ? `Azure DevOps: ${c.tfvc.collection} ${c.tfvc.branch}`
             : 'Azure DevOps: not linked, so get_latest, work_items and check_in are off',
-        ...(c.tfvc?.mergeFrom ? [`This is a branch of ${c.branchOf}. It receives merges from ${c.tfvc.mergeFrom}: follow the merge-branches skill.`] : []),
+        ...(c.tfvc?.branch ? [`Ordinary check-ins: ${c.branchOf ?? name} (${c.tfvc.mergeFrom ?? c.tfvc.branch})`] : []),
+        ...(mergeOnly(c) ? [`Active copy ${name} is merge-only. Use open_client on ${c.branchOf} for development. Follow merge-branches for a merge.`] : []),
         ...clientNames().filter((n) => n !== name && family(n) === family(name)).map((n) => `${readClient(n).trialOf ? `Trial copy on Dynamics ${readClient(n).version}` : `Other branch of the same client: ${readClient(n).tfvc?.branch}`}: ${n}. open_client moves there.`),
         ...(has(name, 'build', 'needs-build') || (has(name, 'build', 'needs-test') && has(name, 'run', 'database-ready')) ? ['The source holds earlier changes that were not built and tested yet.'] : []),
         ...(c.trialOf ? [`This is a trial copy of ${c.trialOf}, to make its code work on Dynamics ${c.version}. Its changes reach ${c.trialOf} with try_version, action apply.`] : []),
@@ -269,7 +275,7 @@ const tools = [
     },
     {
         name: 'add_branch',
-        description: 'Adds a second branch of a client, such as UAT, as a working copy named <client>-<name>, with its own source, workspace and local database. Only when the user does the merges into that branch: many clients need just the development branch. Then get_latest and prepare_client on the new name.',
+        description: 'Adds a working copy named <client>-<name> for a requested branch comparison or merge. Each copy gets separate source, workspace, build, index and local test database. Use get_latest with preview first, then download and prepare_client on the new name.',
         input: { client: text('The client that has the source branch, usually development'), name: text('Short name, for example UAT'), branch: text('TFVC folder of the new branch, for example $/ERP/Trunk/UAT') }, required: ['client', 'name', 'branch'],
         run: ({ client, name, branch }) => startJob('new branch', [{ script: 'add-branch', values: { Client: findClient(client), Name: name, Branch: branch } }]),
     },
@@ -293,7 +299,7 @@ const tools = [
     },
     {
         name: 'get_latest',
-        description: 'Gets the latest X++ source of a client from Azure DevOps. It never sends anything, and keeps local edits. Preview first, and show it to the user. Afterwards call prepare_client.',
+        description: 'Downloads Metadata from Azure DevOps while keeping local edits. The first preview registers a private TFVC workspace. Show the preview before downloading. No check-in. After download call prepare_client.',
         input: { client: clientInput, branch: text('Only the first time: TFVC folder that contains Metadata'), preview: flag('Only show what would change. The first time it also creates a private workspace on the server') }, required: ['client'],
         run: ({ client, branch, preview }) => {
             const name = findClient(client);
@@ -308,15 +314,21 @@ const tools = [
     },
     {
         name: 'prepare_client',
-        description: 'Builds a client, creates or updates its local database, runs its tests and refreshes its X++ index. The first time takes about 10 minutes, then only what changed. Call it after get_latest.',
+        description: 'After downloading source, build this working copy and prepare its X++ index and local test database. On TFVC branches, only tests in the pending change run by default. Preparing another branch keeps the current branch active.',
         input: { client: clientInput }, required: ['client'],
         run: async ({ client }) => {
             const name = findClient(client);
             return startJob(`preparation of ${name}`, [
-                async () => { await disconnect(); return `${name} : starting`; },   // the server keeps the index open
+                async () => {
+                    if (open === name) await disconnect();   // Only this copy's index must be closed.
+                    return `${name} : starting`;
+                },
                 { script: 'prepare-client', values: { Client: name } },
-                async () => { if (open) await connect(open); return open ? `${name} : X++ tools connected again` : `Next: open_client ${name}.`; },
-            ]);
+                ...(!open ? [() => `Next: open_client ${name}.`] : []),
+            ], async () => {
+                if (open === name && !xpp) await connect(name);
+                if (open && xpp) return `Active X++ client: ${open}`;
+            });
         },
     },
     {
@@ -344,13 +356,13 @@ const tools = [
     },
     {
         name: 'open_client',
-        description: 'Connects this conversation to one client and adds the X++ tools that read and write its code. Call it first for any X++ work, when the user names a client. A conversation keeps its client until the end, but can move between the branches of that client.',
+        description: 'Call first for X++ work. Selects one local working copy for X++ and local database queries. To compare DEV and UAT, open each branch of the same client in turn, confirm the branch in the reply and restore the original copy afterwards.',
         input: { client: clientInput }, required: ['client'],
         run: async ({ client }) => {
             const name = findClient(client);
             const missing = [
                 ![].concat(readClient(name).packages ?? []).length && 'its packages are not chosen: get_latest, then set_packages',
-                !has(name, 'mcp', 'data', 'xpp-metadata.db') && 'it is not prepared: prepare_client',
+                !indexReady(name) && 'it is not prepared: prepare_client',
             ].filter(Boolean);
             if (missing.length) throw new Error(`${name} is not ready. ${missing.join('. ')}.`);
             await connect(name);
@@ -425,10 +437,12 @@ const tools = [
     },
     {
         name: 'check_in',
-        description: 'Checks in one change of the open client and links it to a work item, in two steps. Only the given files are sent. Without code it sends nothing: it shows files, work item, action, comment and test result, writes the differences to a file, and gives a code. Read the differences, show the user the list with one line per file about what changes in it, and only after a clear yes call it again with the code.',
+        description: 'Checks in on the active branch. Use the primary copy for ordinary changes. Secondary copies accept only complete TFVC merges without files. Preview without code first, then read the diff and show the target branch, file changes, work item, action, comment and test result. Only after a clear yes call again with the code.',
         input: { files: list('Every file of this change and nothing else, for example ContosoExt/ContosoExt/AxClass/CreditCheck.xml. Include label files and test classes that belong to it. Leave out after a merge: its files always go together'), workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' }, action: { type: 'string', enum: ['associate', 'resolve'], description: 'Chosen by the user. associate only links the work item. resolve also moves it to the state its process sets for a check-in' }, comment: text('Agreed with the user'), testsNotPassed: flag('Send although the tests did not pass. Only if the user, who was told which tests fail and why, asked for it'), code: text('From the preview, only after the user\'s yes') }, required: ['workItem', 'action', 'comment'],
         run: ({ files, workItem, action, comment, testsNotPassed, code }) => {
             const Client = openClient();
+            const cfg = readClient(Client);
+            if (mergeOnly(cfg) && files?.length) throw new Error(`${Client} is merge-only. Use open_client on ${cfg.branchOf} (${cfg.tfvc.mergeFrom}) for ordinary changes. Nothing was sent.`);
             if (code) requireAnswer(Client);
             const send = { script: 'check-in', values: { Client, Files: files, WorkItem: workItem, Action: action, Comment: comment, TestsNotPassed: testsNotPassed === true, Code: code } };
             return startJob('check-in', code ? [send] : [{ script: 'build', values: { Client, Changed: true } }, send, () => { previewed = Date.now(); return ''; }]);
@@ -450,6 +464,8 @@ const server = new Server(identity, {
     capabilities: { tools: { listChanged: true } },
     instructions: `Dynamics 365 F&O (X++) development for several clients on this PC. Clients now: ${clientNames().join(', ') || 'none'}.
 When the user names a client and asks for a change, call open_client, then follow the xpp-change skill. The X++ tools, such as search, work only after open_client. To move changes between branches, such as development and UAT, follow the merge-branches skill.
+For a branch comparison follow d365-setup. Compare local code and schemas without applying changes. A local build does not establish what is deployed.
+Use the primary working copy for ordinary changes and check-ins. Copies created by add_branch accept only complete TFVC merges. Verify the destination before preview and before sending.
 For a new PC, a new Dynamics version or a new client, follow the d365-setup skill and start from status.
 Use check_client_version to compare local packages with Azure DevOps builds for a linked client.
 A tool that says "still running" goes on by itself: tell the user and call progress.`,
@@ -467,7 +483,7 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) =
         }
         const name = openClient();
         if (!xppTools.some((t) => t.name === params.name)) throw new Error(`${name} has no tool ${params.name}. axdb_sql needs the local test database.`);
-        if (!xpp) throw new Error('The X++ tools are being refreshed. Call progress, then try again.');
+        if (!xpp) throw new Error(`The X++ tools for ${name} are disconnected. If a job is running, call progress. Otherwise call open_client with ${name}.`);
         if (writers.has(params.name)) {
             checkCreation(naming, params.name, params.arguments ?? {});
             markChanged(name);

@@ -18,6 +18,18 @@ For database synchronization, `sync-database.ps1` runs the Microsoft engine in a
 
 Everything that belongs to a client stays in that client's folder.
 
+## Compare DEV and UAT
+
+Suppose you can save a high-risk customer with blank risk notes in DEV, but UAT blocks the save. With both branches [prepared locally](setup.md#add-a-second-branch), you can investigate without deploying a build or merging a changeset.
+
+1. Check which build and changeset each environment runs. `check_client_version` compares package versions with successful builds. A local branch can be ahead of the deployed code.
+2. Open `Contoso` and `Contoso-UAT` in separate conversations, or switch between them with `open_client`. Each conversation uses one working copy at a time. Preparing UAT leaves DEV active if that is where you started.
+3. Use `get_object_info` and `find_references` on each copy to compare the validation method and its callers. For table changes, call `axdb_sql` with `contract`, then `status` to confirm the local database, then `schema`. On the receiving branch, `merge` with `list` shows candidate changesets in Azure DevOps without applying them.
+4. To reproduce the issue, create the same synthetic customer in both local databases. Match the company, user role, settings and feature flags. Each database starts from Microsoft's empty database. Downloading source brings over no business data.
+5. Repeat the save on each [local site](setup.md#dynamics-in-the-browser). If only one copy blocks the save, trace the condition that raises the message. If both behave alike, check the deployed versions, configuration, permissions and external dependencies. Switch back to the original branch when you finish.
+
+Cockpit supports this investigation through source, references, logs, tests and local forms. Its MCP tools do not expose interactive X++ breakpoints. On TFVC branches, preparation runs tests from the pending change by default. A clean branch can finish preparation without running a functional test.
+
 ## Object names
 
 `open_client` reads the selected writable model in the local branch. It counts distinct names for the object prefix, metadata extensions and X++ extension classes targeting tables, forms and classes. The target comes from the `ExtensionOf` attribute. A rule needs at least three matching names and 70% agreement. Otherwise the agent sees up to two examples and asks when it first needs that rule to create something.

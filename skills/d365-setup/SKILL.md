@@ -1,6 +1,6 @@
 ---
 name: d365-setup
-description: Set up this Windows PC for Dynamics 365 F&O development without a VM, add a Dynamics version, or add, link and update a client, including its Azure DevOps sign-in. Use it when the user wants to install D365FO Cockpit, prepare the environment, add a client, get the latest source, or when a dynamics-365 tool says something is missing.
+description: Set up this Windows PC for Dynamics 365 F&O development without a VM, add a Dynamics version, or add, link and update a client, including its Azure DevOps sign-in. Use it to install D365FO Cockpit, prepare a working copy, compare local branches of one client, get the latest source, or when a dynamics-365 tool says something is missing.
 ---
 
 # Set up the PC and its clients
@@ -36,7 +36,7 @@ To prove a new PC works, add the fictitious client DemoA: `add_client` with pack
 
 1. IIS Express 10, from the [Microsoft Download Center](https://www.microsoft.com/en-us/download/details.aspx?id=48264).
 2. An app registration in the [Microsoft Entra admin center](https://entra.microsoft.com), in the user's own company and never in a client's: any name, accounts of this organization only, no secret. The user signs in and accepts the terms.
-3. One redirect address of type *Web* for each client: `https://localhost:<port>/`, where the port is 41300 plus the `mcpPort` of `client.json`. Without it, that client's sign-in fails.
+3. One redirect address of type *Web* for each working copy, including each branch, at `https://localhost:<port>/`, where the port is 41300 plus the `mcpPort` of `client.json`. Without it, that copy's sign-in fails.
 4. `set_browser_sign_in` with the two ids and the user name.
 
 The first `dynamics` call asks for administrator rights twice: for a local certificate and for the performance counters. Warn the user.
@@ -47,12 +47,20 @@ Ask in one message for what is missing: the name, the exact Dynamics version, th
 
 1. `add_client`. If the version is missing it lists the files to download.
 2. `sign_in_azure_devops` saves a Microsoft sign-in for this client and its branches. Existing clients also need to sign in once after upgrading. Tell the user to choose this client's account in the browser if prompted. Normal operations try silent renewal. Only use `switchAccount: true` when the user explicitly requests a change of account. Never request credentials or read the Azure CLI cache.
-3. If the user does not know the branch, find it with `browse_azure_devops`: it is the folder that contains `Metadata`. If there are several, ask which one is for development, and whether the user also does the merges into the next one, such as UAT. Development alone is the normal case.
+3. If the user does not know the branch, find the folder that contains `Metadata` with `browse_azure_devops`. If several match, confirm which one is for development. Keep development as the default.
 4. Tell the user that the first preview creates a private workspace named `cockpit-<client>` on the server, which the administrators can see. Call `get_latest` with the branch and `preview`. For a version check, call `check_client_version` once the branch is linked. Then call `get_latest` without preview.
 5. `set_packages` without packages lists what is there, in order. Propose which ones are third-party from publisher and layer, and let the user confirm. Then call it again with the choice.
 6. `prepare_client`. Call `progress` during long runs. Report the phase, current package and count when available. It follows `ModuleReferences` automatically, including references between binary-only packages. Keep binary-only packages out of `set_packages`. If it reports missing runtime packages, check the source download and package selection. Check the index report for any unresolved models.
-7. Only if the user does the merges: `add_branch` for the other branch, then `get_latest` and `prepare_client` on the new name. It can also be added later. It takes its own folder and local database.
+7. Add another branch only when the user requests it for diagnosis or merges. Follow the working copy steps below.
 8. `open_client`, when the user wants to start. It inspects the active writable model and reports naming conventions. Leave undecided rules for the first creation that needs them.
+
+### Compare local branches of one client
+
+Reuse existing copies. If the user asks to bring another branch to this PC, confirm the path with `browse_azure_devops` and use `add_branch` on the development client. Explain that the first preview registers a private TFVC workspace. On the new name, run `get_latest` with `preview`, show it, check `check_client_version`, then run `get_latest` and `prepare_client`. Preparation leaves the original working copy active.
+
+For diagnosis alone, leave source and data unchanged. Remember the starting branch and report any unbuilt edits before switching. Use `open_client` on each copy and verify the returned branch. Compare the same objects and callers with `get_object_info` and `find_references`. For schema differences, call `axdb_sql` with `contract`, then `status` to confirm the local database, then `schema`. If requested, list candidate changesets using `merge` with `list` on the receiving branch. Restore the starting branch when done.
+
+Distinguish local evidence from what is deployed. If asked to reproduce the issue, match the version, settings, role and synthetic data on both copies. Databases start empty. A clean TFVC branch can finish preparation with no tests run.
 
 ## 4. Update a client
 

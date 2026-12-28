@@ -27,6 +27,7 @@ In detail:
 
 - **No development VM.** Nothing to start, patch or wait for, and no Azure bill for it. A cloud-hosted development VM is [paid by whoever owns the Azure subscription](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview), and its disks [cost money even while it is off](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
 - **Several clients at the same time.** Each one has its own Dynamics version, source, build, database and web address. A conversation works on one client. This prevents mistakes, it is [not a security boundary](docs/roadmap.md#known-gaps).
+- **Works in DEV but fails in UAT?** Keep both branches on one PC, each with its own source, index, build and test database. [Repeat the same steps on both copies](docs/how-it-works.md#compare-dev-and-uat) to see where their behavior differs.
 - **One more client costs little.** Microsoft's code is installed and indexed once per version, then shared. A client adds about 4.5 GB, plus its own code.
 - **The AI reads the real code** of the standard and of that client, instead of guessing. It finds where each object is used before changing it, and [checks its own work](docs/how-it-works.md#the-agent-loop): build, best practices, tests, then Dynamics in the browser.
 - **You decide what is checked in**, after seeing the files, the work item and the comment. It associates or resolves the work item, and can merge the change to the next branch, such as UAT. Failed tests stop it, unless you say otherwise.
@@ -87,6 +88,8 @@ Say it in your own words, in any conversation:
 
 > Check whether Contoso's local Dynamics packages match the last successful build of its development branch. Show me the date and how UAT compares.
 
+> For Contoso, saving a customer works in DEV but fails in UAT. Compare the validation code on both local branches and show me which changesets could explain the difference. Leave both branches unchanged.
+
 > On Contoso, what happens when a sales order is confirmed? Which part is custom?
 
 > On Contoso, users see "Enter the risk notes" when they save a customer. Where does it come from, and why?
@@ -97,7 +100,7 @@ Say it in your own words, in any conversation:
 
 > Try the next Dynamics release on a copy of Contoso and tell me what breaks.
 
-Only the files of the change are checked in: anything else you have pending stays on the PC. For two clients, open two conversations.
+Use the primary working copy for everyday changes. Its configured TFVC branch is the destination for ordinary check-ins. Opening another branch for diagnosis leaves that choice in place. Cockpit accepts only complete TFVC merges on secondary copies and blocks a merge mixed with unrelated edits. For two clients, open two conversations.
 
 ## Requirements
 

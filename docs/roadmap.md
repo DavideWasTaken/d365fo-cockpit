@@ -18,7 +18,7 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 | Local database and SysTest | One database per client, on the shared Dynamics programs. No IIS, Docker or sign-in | Real client |
 | Dynamics in the browser | The client's forms in Chrome, with IIS Express | Real client |
 | Work items and check-in | Review the files, changeset comment, work item and proposed Discussion entry before approving | Real client |
-| [Check-in automation](how-it-works.md#check-in-and-discussion) | Track gated validation by shelveset. For direct and gated check-ins, verify the final changeset, link it and post in Discussion | Offline tests with simulated Azure DevOps responses |
+| [Check-in automation](how-it-works.md#check-in-and-discussion) | Track gated validation by shelveset. For direct and gated check-ins, verify the final changeset, link it and post in Discussion | Real client |
 | [Branch merges](#branch-merges) | Merge selected TFVC changesets, build locally and choose whether to repeat the UI test | Real client |
 | Exact "where is it used" | Find references in the code and metadata of indexed packages using Microsoft's compiler. Without the index, Cockpit searches by name. | Real client |
 | Several clients open in Chrome | One site, sign-in and database per client, at the same time | Real client |

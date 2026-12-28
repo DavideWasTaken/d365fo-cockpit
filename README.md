@@ -23,20 +23,24 @@ Name a client and say what you need, in Claude Code or Codex. The AI changes *th
 - **For consultants:** ask what a feature does or where an error comes from, in plain words. The answer comes from the real code of that client and version, without waiting for a developer.
 - **For developers:** everything on your own machine, and the AI sets it up with you.
 
-In detail:
+All [features in the roadmap](docs/roadmap.md#features) have been tested on real client projects. The [test results](docs/how-it-works.md#measured-results) also cover demos and offline simulations.
 
 - **No development VM.** Nothing to start, patch or wait for, and no Azure bill for it. A cloud-hosted development VM is [paid by whoever owns the Azure subscription](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview), and its disks [cost money even while it is off](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
 - **Several clients at the same time.** Each one has its own Dynamics version, source, build, database and web address. A conversation works on one client. This prevents mistakes, it is [not a security boundary](docs/roadmap.md#known-gaps).
 - **Works in DEV but fails in UAT?** Keep both branches on one PC, each with its own source, index, build and test database. [Repeat the same steps on both copies](docs/how-it-works.md#compare-dev-and-uat) to see where their behavior differs.
 - **One more client costs little.** Microsoft's code is installed and indexed once per version, then shared. A client adds about 4.5 GB, plus its own code.
-- **The AI reads the real code** of the standard and of that client, instead of guessing. It finds where each object is used before changing it, and [checks its own work](docs/how-it-works.md#the-agent-loop): build, best practices, tests, then Dynamics in the browser.
-- **You decide what is checked in** after reviewing the files, work item, changeset comment and proposed Discussion entry. Once Azure DevOps confirms the changeset, Cockpit [links it and posts the entry](docs/how-it-works.md#check-in-and-discussion). Only Resolve changes the work item's state. Failed tests stop the check-in unless you say otherwise.
-- **Already tested the change in TEST?** For each [branch merge](docs/roadmap.md#branch-merges), Cockpit builds the receiving copy and runs the applicable automated checks. You can repeat the UI test locally or go straight to the preview. Sending still needs your approval.
-- **Know what a new version breaks, before anyone updates.** It builds a copy of the client's code on that version, next to the current one. In minutes you have the exact errors, with a proposed fix for each. Then move one client, or all of them.
+- **Find where an object is used.** The assistant reads Microsoft and client code. It uses compiler references for indexed packages. Without the index it searches by name, which [can miss callers](docs/roadmap.md#known-gaps).
+- **Check changes locally.** Cockpit [builds the code](docs/how-it-works.md#the-agent-loop), checks best practices, updates the database and runs the SysTest classes added or edited by the change. The assistant can also try changed forms in the browser.
+- **Choose which changesets to merge.** For a [branch merge](docs/roadmap.md#branch-merges), Cockpit builds the receiving copy and runs the applicable automated checks. You can repeat the UI test locally or go straight to the check-in preview.
+- **Approve the check-in.** Review the files, work item, changeset comment and proposed Discussion entry. Failed tests stop the check-in unless you explicitly approve an exception.
+- **Follow a [gated check-in](docs/setup.md#gated-check-ins).** Cockpit matches the validation build to the submitted shelveset and waits for success. For both direct and gated check-ins, it verifies the final changeset, links it to the work item and [posts in Discussion](docs/how-it-works.md#check-in-and-discussion). Only Resolve changes the work item's state.
+- **Try a new Dynamics version.** Build a copy alongside the current version to find errors and new warnings. The assistant can help fix custom code. For third-party packages, ask the vendor for a compatible version.
 
 ## Ask about Azure DevOps
 
-You can ask the assistant to do the same work you do in the Azure DevOps web portal when Cockpit or the Azure DevOps API supports the action. It works from your PC using the account you linked to that client. **The same account permissions apply in chat and in the portal.** For example, if you cannot see a task in the portal, the assistant cannot read it with that account either.
+Ask the assistant to review work items, run queries or compare changesets using Cockpit's tools and the Azure DevOps API. **The same account permissions apply in chat and in the portal.**
+
+Cockpit keeps a [separate Azure CLI profile for each client](docs/setup.md#manage-the-azure-devops-connection). Branches of the same client share that profile. Cockpit verifies the account and renews the session silently when possible.
 
 | Try asking | How it works |
 |---|---|
@@ -91,6 +95,8 @@ Say it in your own words, in any conversation:
 
 > For Contoso, saving a customer works in DEV but fails in UAT. Compare the validation code on both local branches and show me which changesets could explain the difference. Leave both branches unchanged.
 
+> For Contoso, merge only changeset 1234 from DEV into UAT for task 567. Build the local UAT copy and show me the check-in preview.
+
 > On Contoso, what happens when a sales order is confirmed? Which part is custom?
 
 > On Contoso, users see "Enter the risk notes" when they save a customer. Where does it come from, and why?
@@ -101,7 +107,7 @@ Say it in your own words, in any conversation:
 
 > Try the next Dynamics release on a copy of Contoso and tell me what breaks.
 
-Use the primary working copy for everyday changes. Its configured TFVC branch is the destination for ordinary check-ins. Opening another branch for diagnosis leaves that choice in place. Cockpit accepts only complete TFVC merges on secondary copies and blocks a merge mixed with unrelated edits. For two clients, open two conversations.
+Use the primary working copy for everyday changes. Its configured TFVC branch remains the destination for ordinary check-ins even when you open another branch for diagnosis. On a [secondary copy](docs/setup.md#add-a-second-branch), Cockpit accepts only TFVC merges. You choose the changesets. All files in the resulting merge go together, and unrelated edits block the check-in. For two clients, open two conversations.
 
 ## Requirements
 

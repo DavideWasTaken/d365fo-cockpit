@@ -11,7 +11,7 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 | One plugin for Claude Code | Setup, clients, changes, tests and check-in from a conversation, which stays on one client | Real client |
 | The same plugin for Codex | Same tools, method and rules, including a selective TFVC merge | Real client |
 | Client setup | Client, sign-in, branch, packages in dependency order, database, tests and index, guided by Claude | Real client |
-| Azure DevOps sign-in | Separate Azure CLI profiles, silent renewal and account checks for REST and TFVC | Simulated accounts and local TFVC transport tests |
+| Azure DevOps sign-in | Separate Azure CLI profiles, silent renewal and account checks for REST and TFVC | Real client |
 | Get latest | One organization, account and workspace per client, with a preview | Real client |
 | Local X++ build | Custom and third-party packages, with compiler errors and best practices | Real client |
 | X++ index | Microsoft standard shared per version, plus every model of the client | Real client |

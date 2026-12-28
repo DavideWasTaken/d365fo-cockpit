@@ -20,7 +20,7 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 | Work items and check-in | Review the files, changeset comment, work item and proposed Discussion entry before approving | Real client |
 | [Check-in automation](how-it-works.md#check-in-and-discussion) | Track gated validation by shelveset. For direct and gated check-ins, verify the final changeset, link it and post in Discussion | Offline tests with simulated Azure DevOps responses |
 | [Branch merges](#branch-merges) | Merge selected TFVC changesets, build locally and choose whether to repeat the UI test | Real client |
-| Exact "where is it used" | Every use of an object in code and metadata, from Microsoft's own compiler. Optional: without it the search is by name | Real client |
+| Exact "where is it used" | Find references in the code and metadata of indexed packages using Microsoft's compiler. Without the index, Cockpit searches by name. | Real client |
 | Several clients open in Chrome | One site, sign-in and database per client, at the same time | Real client |
 | [Dynamics version updates](#dynamics-version-updates) | A client's code on a new Microsoft version, first in a copy, then for good. The old version can be removed from one client or from all | Real client |
 
@@ -76,19 +76,12 @@ Knowing which version each environment runs, making the deployable package and a
 
 ## Known gaps
 
-- Keeping clients apart is a guard against mistakes, not a security boundary. The MCP server works on one client, and the hooks refuse edits, reads, searches and commands that name another client's folder. Everything still runs as the same Windows user, so a command that hides the path can get through. If a contract asks for real isolation, use a separate Windows account or PC for that client.
-- The hooks do not check shell commands that change read-only packages or Microsoft files. Review the pending changes before a check-in.
-- Exact "where is it used" searches require `prepare_references` once per Dynamics version and an up-to-date client index. Before then, searching by name can miss uses. Microsoft's test packages are left out. After a build, follow the warning in `find_references` and call [`refresh_references`](setup.md#after-a-code-change) when needed.
-- Microsoft's labels are indexed in en-US and it only, plus the languages of the client's own label files.
-- A real gated TFVC merge passed validation and produced a UAT changeset. We added the work item link and Discussion entry manually. The automation added afterward has been tested offline. Local pending changes can remain after a [gated check-in](setup.md#gated-check-ins).
-- New Azure DevOps organizations have the creation of TFVC repositories turned off: Organization settings, Repositories. Existing repositories are not affected.
-- In Claude Code, hooks ask for approval before check-in. Without a person present, they stopped the check-in in both default mode and the mode that skips permissions.
-- In Codex, review the plugin hooks with `/hooks` or in Settings > Hooks. If the hooks change, review them again. Open the receiving copy after approval. Codex requires a user message after the preview in that conversation. Both refusal and submission were verified with a real client.
-- In the browser, saving a customer shows a standard message about the `DunsNumberRecId` field. The cause was not investigated, and it did not stop the custom rule from running.
-- File storage is not simulated, so uploads, exports and Office documents may fail in the browser.
-- Clients on two Dynamics versions share the PC. Their sites were not opened at the same moment.
-- Microsoft sometimes publishes the empty database after the release. In our tests, the latest available earlier database worked after synchronization.
-- The MCP reference check accepted an invented field name in one test. The build remains the real proof.
+- **Client isolation.** Hooks catch many edits to protected files and explicit paths into other clients. Shell commands can still modify Microsoft files, read-only packages or another client's files under the same Windows account. Use separate Windows accounts or PCs when isolation is required.
+- **Reference searches.** The compiler index excludes some standard packages, including test packages and form adapters. Name searches can miss callers. If `find_references` warns that the index is stale, [refresh it after the build](setup.md#after-a-code-change).
+- **X++ validation.** `validate_code` can miss a nonexistent field in a `select` field list or after a call such as `CustTable::find(...)`. [Build the change](how-it-works.md#the-agent-loop) to catch these errors.
+- **Label languages.** The standard index includes Microsoft labels in `en-US` and `it` only. Cockpit also discovers label languages in the client's writable packages.
+- **Local file storage.** The local site runs without a storage emulator. Verify uploads, exports and Office integration in the client's test environment.
+- **Gated check-ins.** TFVC can leave local pending changes after a successful [gated check-in](setup.md#gated-check-ins). Compare them with the final changeset before updating the working copy.
 
 ## Design decisions
 

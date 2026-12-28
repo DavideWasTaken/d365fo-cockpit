@@ -2,6 +2,8 @@
 
 The plugin does all this from a conversation: see the [README](../README.md#install-it). These are the same steps by hand.
 
+For check-ins through Codex, review the [plugin hooks](https://developers.openai.com/codex/hooks/) in Settings > Hooks or with `/hooks` in the CLI. Review them again if they change. After approval, open the receiving copy with `open_client` before requesting a preview. Confirm the preview in that conversation. The hook records the message time per working copy, so handle one check-in at a time on each copy.
+
 Run the commands in PowerShell, from the repository folder. At any point, `.\scripts\check-setup.ps1` lists what is ready and what is missing. Use `-LocalOnly` to skip Azure DevOps requests.
 
 **1. Install the tools.** SQL Server hosts the local test databases. It listens on this PC only and starts on demand. The installer sets `max server memory` to 4096 MB and enables the Dynamics test runner to use one database per client. Read the licenses of SQL Server 2022 Developer and ODBC Driver 17 first.
@@ -19,7 +21,7 @@ Cockpit first tries to start `MSSQLSERVER` as the current Windows user. If Windo
 |---|---|
 | Five NuGet packages: `Platform.CompilerPackage`, `Platform.DevALM.BuildXpp`, and `Application1`, `Application2`, `ApplicationSuite` (each `.DevALM.BuildXpp`) | Building |
 | Application package, `FinanceAndOperations_*_Application.zip` | Standard X++ source, and the programs that run Dynamics |
-| `Microsoft Dynamics 365 Finance + Operations (on-premises), Version <version> Empty Data.zip`, asset type **Model** | Each test database starts with the license, configuration and roles, without business data. If Microsoft has yet to publish the matching database, use the latest earlier one |
+| `Microsoft Dynamics 365 Finance + Operations (on-premises), Version <version> Empty Data.zip`, asset type **Model** | Each test database starts with the license, configuration and roles, without business data. Supply a single matching archive. If it is unavailable, supply only the latest earlier one and verify database synchronization. |
 
 ```powershell
 $version = Read-Host 'Dynamics release number'
@@ -44,6 +46,8 @@ Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurs
 `prepare-client.ps1` builds the packages, creates the local database, runs the tests and prepares the X++ index. The first time for a client takes long, because Dynamics checks every table and view. After that, only what changed is updated: seconds for code, up to 3 minutes when a field is added to a central table such as customers.
 
 **4. Add a real client**, once it is authorized. Third-party packages are built too, but nobody can change them from here.
+
+Use an existing TFVC repository. If the project needs a new one, ask the administrator to check the [TFVC repository creation setting](https://learn.microsoft.com/en-us/azure/devops/release-notes/roadmap/2024/no-tfvc-in-new-projects) at organization and project level. Existing repositories are unaffected by this setting.
 
 For Azure DevOps Services, install [Azure CLI for Windows](https://learn.microsoft.com/cli/azure/install-azure-cli-windows) with `winget install --exact --id Microsoft.AzureCLI` or extract Microsoft's x64 ZIP under `C:\D365\tools\azure-cli` so it contains `bin\az.cmd`. Use a current release that supports `az login --skip-subscription-discovery`. The organization must allow Microsoft Entra sign-in through Azure CLI in a browser. No Azure subscription is required.
 

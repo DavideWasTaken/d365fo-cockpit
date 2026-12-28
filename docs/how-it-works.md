@@ -102,8 +102,8 @@ We measured these times across several Dynamics releases with [fictitious client
 | Indexing | Standard once per version, about 11 minutes. Then under a minute per client |
 | Local database | A copy of Microsoft's empty database, synchronized with the client's code in about 7 minutes, once per client. Two clients can be prepared at the same time |
 | X++ tests | SysTest classes run in about 25 seconds, including one that saves and reads a custom field. No browser, no sign-in |
-| Dynamics in the browser | One fictitious client opened in Chrome, with its custom field on the customer form. Its custom rule stopped the save. Starts in about 20 seconds and uses about 1.8 GB of memory. Tests and builds run while it is open |
-| Two clients in the browser | Both open in the same Chrome, each with its own sign-in, forms and data. Using one does not disconnect the other |
+| Dynamics in the browser | On a fictitious client's customer form, the custom rule blocked the save. A standard message about `DunsNumberRecId` also appeared in that test. Its cause is unknown. The site started in about 20 seconds and used about 1.8 GB of memory. Tests and builds ran while it was open. |
+| Two clients in the browser | Both sites ran in Chrome with separate sign-ins, forms and data. Using one left the other connected. This test did not cover running two different Dynamics versions side by side in the browser. |
 | New client from a conversation | A fictitious client from nothing to ready in 9 minutes: packages, build, database, tests, index |
 | A field, from sentence to browser | "Add a Risk notes field, required for high-risk customers", said from an unrelated folder. Claude Code added field, rule and two tests, and all 6 passed. In Chrome the save was blocked without notes and worked with them. The browser steps were driven from a second conversation |
 | Broken rule | A limit was changed on purpose: the right test failed, with file and line, and passed again after the fix |
@@ -111,7 +111,8 @@ We measured these times across several Dynamics releases with [fictitious client
 | Exact "where is it used" | On a real client, three of its methods: 97 uses in the code, 97 found, on the same objects. Each answer in under two seconds. Microsoft's 161 packages take about an hour and a half, once per version, then a client takes 6 minutes |
 | Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. The check-in can associate the work item or resolve it. |
 | Merges | On an authorized client's TFVC project, we selected one changeset, built the receiving copy and completed a gated UAT check-in. Both files matched the selected source revision. We added the link and Discussion entry manually and verified that the work item's state stayed unchanged. |
-| Check-in automation | We tested the new link and Discussion updates for direct and gated check-ins offline with simulated Azure DevOps responses. |
+| Check-in approval | Claude Code stopped unattended check-ins in both default and skip-permissions modes. On a real project, Codex blocked submission when the hook had no record of a reply and allowed it after the hooks were approved and the user confirmed the preview. |
+| Check-in automation | We tested direct and gated work item updates offline. A read-only check against a completed real build matched the shelveset to its changeset and verified the existing link and Discussion entry without requesting another write. |
 
 Measured disk use: about 6 GB of reference packages, 2 GB of standard source before compression and 2.5 GB of index per version, plus 2.5 GB of index per client. For tests and the browser, add 12 GB of Dynamics programs per version and about 2 GB of database per client. The exact "where is it used" search is optional, and adds about 1.5 GB per version and as much per client.
 

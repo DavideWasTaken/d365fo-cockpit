@@ -24,12 +24,6 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 | Several clients open in Chrome | One site, sign-in and database per client, at the same time | Real client |
 | [Dynamics version updates](#dynamics-version-updates) | A client's code on a new Microsoft version, first in a copy, then for good. The old version can be removed from one client or from all | Real client |
 
-## Next
-
-| Feature | Status |
-|---|---|
-| Verify automated updates on a real project | Confirm the changeset link, Discussion entry and work item state after an authorized gated check-in. |
-
 ## How local tests run
 
 Microsoft's own `SyncEngine` and `SysTestConsole` programs run the Dynamics kernel inside their process. No IIS, no Docker and no Microsoft Entra app are involved.

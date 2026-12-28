@@ -1,6 +1,6 @@
 # How it works
 
-The details behind the [README](../README.md): what is shared, how Claude checks its own work, what was measured and where everything is on disk.
+This guide expands on the [README](../README.md). It covers what clients share, how Claude Code and Codex check their work, what we measured and where files live on disk.
 
 ## Shared and separate
 
@@ -56,7 +56,9 @@ The plugin has three parts, so a request in plain words becomes a checked change
 |---|---|
 | MCP server [`dynamics-365`](../mcp/server.mjs) | Sets up the PC and the clients, builds, tests, opens Dynamics, talks to Azure DevOps. Once a client is open, it adds the X++ tools of [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) for that client only |
 | Skills [`xpp-change`](../skills/xpp-change/SKILL.md), [`merge-branches`](../skills/merge-branches/SKILL.md) and [`d365-setup`](../skills/d365-setup/SKILL.md) | The method, loaded when it is needed |
-| [Hooks](../hooks/guard.mjs) | Send the AI back, once, if it tries to finish with a change that was not built and tested. Refuse edits to Microsoft files, read-only packages and other clients. Ask a person before a check-in: Claude Code shows a question, in Codex the check-in needs a message of yours after the preview. When you let Claude Code accept edits, that covers the source of the open client too |
+| [Hooks](../hooks/guard.mjs) | Remind the assistant about unfinished builds and tests for ordinary edits. Guard Microsoft files, read-only packages and other clients against edits. Claude Code asks for approval before check-in. Codex requires a message from you after the preview. When you let Claude Code accept edits, that covers the source of the open client too |
+
+The following diagram covers ordinary development. For a branch merge, [choose the checks before building](#merge-modes).
 
 ```mermaid
 flowchart LR
@@ -72,11 +74,19 @@ flowchart LR
 
 The loop stops and asks a person after five failed builds or test runs, or when the same error survives two different fixes.
 
-For a merge, Cockpit builds the receiving copy and runs the applicable SysTest classes. If the change has already been tested elsewhere, you can go straight to the preview. You can also ask to repeat the UI test on the receiving copy. The report tells you which checks ran locally.
+### Merge modes
+
+For each [branch merge](roadmap.md#branch-merges), name a mode in your request or choose one when asked. The assistant checks dependencies and helps you resolve conflicts before asking, so you can factor them into your choice.
+
+- **Quick** goes straight to the preview when you explicitly request it. This skips the local build, database synchronization, SysTest and UI test. A test on another branch may miss a difference in the receiving branch.
+- **Standard** runs `build_and_test` on the receiving copy and leaves the UI closed. The assistant recommends this mode after a manual conflict resolution or when a dependency is uncertain.
+- **Full** runs the Standard checks, then tests the change in the local Dynamics UI.
+
+The report identifies skipped checks. You still approve the preview, and Azure DevOps still enforces the branch's check-in policies. Ordinary development changes require a successful local build.
 
 ## Check-in and Discussion
 
-The preview shows the files, work item, state change, changeset comment, proposed Discussion entry and test result. It lists excluded files separately. The user approves the preview before Cockpit sends the change. The confirmation code is tied to that preview.
+The preview shows the files, work item, state change, changeset comment, proposed Discussion entry and test status. It lists excluded files separately. The user approves the preview before Cockpit sends the change. The MCP accepts only the latest preview in that conversation. Switching merge modes requires a new preview and approval.
 
 For a direct check-in, Cockpit verifies the new changeset on the server. For a [gated check-in](setup.md#gated-check-ins), it first matches the validation build to the shelveset and waits for success. In both cases, Cockpit links the confirmed changeset to the work item, comments on the link and posts in Discussion. The preview uses a placeholder for the changeset ID.
 
@@ -112,6 +122,7 @@ We measured these times across several Dynamics releases with [fictitious client
 | Azure DevOps sign-in | On a real client, Cockpit reused the saved Azure CLI profile for DEV and UAT without prompting. It verified the account, read a work item and its linked changeset over REST, and retrieved TFVC history on both branches. We tested account isolation and renewal during a long operation with simulated accounts. |
 | Azure DevOps | Get latest, work items and check-in, with a separate account, workspace and folder per client. The check-in can associate the work item or resolve it. |
 | Merges | On an authorized client's TFVC project, we selected one changeset, built the receiving copy and completed a gated UAT check-in. Both files matched the selected source revision. We added the link and Discussion entry manually and verified that the work item's state stayed unchanged. |
+| Merge modes | In offline tests, Quick skipped the local build and left the working copy marked for a later build. Standard and Full kept the build requirement. We checked that unresolved conflicts, unrelated edits and a change of mode after preview blocked submission. |
 | Check-in approval | Claude Code stopped unattended check-ins in both default and skip-permissions modes. On a real project, Codex blocked submission when the hook had no record of a reply and allowed it after the hooks were approved and the user confirmed the preview. |
 | Check-in automation | On a real client's gated UAT check-in, Cockpit matched the shelveset to the validation build, verified the final changeset, linked it to the work item and posted in Discussion. We confirmed that the comment appeared once and the work item kept its state. We also tested direct and gated check-ins offline. |
 

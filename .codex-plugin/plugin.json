@@ -1,6 +1,6 @@
 {
   "name": "d365fo-cockpit",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Change, build and test Dynamics 365 F&O (X++) code of several clients on one Windows PC, without a development VM.",
   "author": {
     "name": "DavideWasTaken"

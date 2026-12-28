@@ -23,7 +23,7 @@ Name a client and say what you need, in Claude Code or Codex. The AI changes *th
 - **For consultants:** ask what a feature does or where an error comes from, in plain words. The answer comes from the real code of that client and version, without waiting for a developer.
 - **For developers:** everything on your own machine, and the AI sets it up with you.
 
-All [features in the roadmap](docs/roadmap.md#features) have been tested on real client projects. The [test results](docs/how-it-works.md#measured-results) also cover demos and offline simulations.
+All [features in the roadmap](docs/roadmap.md#features) have been tested on real client projects. Those merges included a local build. We tested the new [Quick mode offline](docs/how-it-works.md#measured-results).
 
 - **No development VM.** Nothing to start, patch or wait for, and no Azure bill for it. A cloud-hosted development VM is [paid by whoever owns the Azure subscription](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview), and its disks [cost money even while it is off](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
 - **Several clients at the same time.** Each one has its own Dynamics version, source, build, database and web address. A conversation works on one client. This prevents mistakes, it is [not a security boundary](docs/roadmap.md#known-gaps).
@@ -31,7 +31,7 @@ All [features in the roadmap](docs/roadmap.md#features) have been tested on real
 - **One more client costs little.** Microsoft's code is installed and indexed once per version, then shared. A client adds about 4.5 GB, plus its own code.
 - **Find where an object is used.** The assistant reads Microsoft and client code. It uses compiler references for indexed packages. Without the index it searches by name, which [can miss callers](docs/roadmap.md#known-gaps).
 - **Check changes locally.** Cockpit [builds the code](docs/how-it-works.md#the-agent-loop), checks best practices, updates the database and runs the SysTest classes added or edited by the change. The assistant can also try changed forms in the browser.
-- **Choose which changesets to merge.** For a [branch merge](docs/roadmap.md#branch-merges), Cockpit builds the receiving copy and runs the applicable automated checks. You can repeat the UI test locally or go straight to the check-in preview.
+- **Choose which changesets to merge.** Pick a [mode for each merge](docs/roadmap.md#branch-merges). Ask for **Quick** to go straight to the preview without a local build or tests. **Standard** builds the receiving copy and runs automated checks. **Full** adds a local UI test.
 - **Approve the check-in.** Review the files, work item, changeset comment and proposed Discussion entry. Failed tests stop the check-in unless you explicitly approve an exception.
 - **Follow a [gated check-in](docs/setup.md#gated-check-ins).** Cockpit matches the validation build to the submitted shelveset and waits for success. For both direct and gated check-ins, it verifies the final changeset, links it to the work item and [posts in Discussion](docs/how-it-works.md#check-in-and-discussion). Only Resolve changes the work item's state.
 - **Try a new Dynamics version.** Build a copy alongside the current version to find errors and new warnings. The assistant can help fix custom code. For third-party packages, ask the vendor for a compatible version.
@@ -95,7 +95,7 @@ Say it in your own words, in any conversation:
 
 > For Contoso, saving a customer works in DEV but fails in UAT. Compare the validation code on both local branches and show me which changesets could explain the difference. Leave both branches unchanged.
 
-> For Contoso, merge only changeset 1234 from DEV into UAT for task 567. Build the local UAT copy and show me the check-in preview.
+> For Contoso, we already tested changeset 1234. Use Quick to merge only that changeset from DEV into UAT for task 567. Show me the check-in preview.
 
 > On Contoso, what happens when a sales order is confirmed? Which part is custom?
 

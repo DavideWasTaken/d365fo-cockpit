@@ -1,5 +1,5 @@
-// Claude Code calls this around file edits, check-ins and the end of a turn. It keeps a conversation on one client,
-// protects Microsoft files and read-only packages from edits, and does not let a change end without a build and its tests.
+// Claude Code and Codex use these hooks to keep a conversation on one client,
+// protect read-only files and flag outstanding local checks.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -49,7 +49,8 @@ if (event === 'PostToolUse' && tool.endsWith('__open_client')) {
         fs.writeFileSync(session, client);
     }
 } else if (event === 'PreToolUse' && tool.endsWith('__check_in')) {
-    if (args.code) decide('ask', `Check in to Azure DevOps, ${args.action} work item ${args.workItem}: ${args.comment}`);
+    const checks = args.mergeMode === 'quick' ? ' Quick merge skips the local build and tests.' : '';
+    if (args.code) decide('ask', `Check in to Azure DevOps, ${args.action} work item ${args.workItem}: ${args.comment}${checks}`);
 } else if (event === 'UserPromptSubmit') {   // Codex only: see requireAnswer in server.mjs
     if (openClient()) fs.writeFileSync(file(openClient(), 'build', 'user-message'), '');
 } else if (event === 'Stop') {
@@ -57,7 +58,7 @@ if (event === 'PostToolUse' && tool.endsWith('__open_client')) {
     if (!client || input.stop_hook_active) process.exit(0);
     const untested = fs.existsSync(file(client, 'build', 'needs-test')) && fs.existsSync(file(client, 'run', 'database-ready'));
     if (fs.existsSync(file(client, 'build', 'needs-build')) || untested) {
-        answer({ decision: 'block', reason: `The source of ${client} changed and has no green build with passed tests yet. Call build_and_test and follow the xpp-change skill. If you are stopping on purpose, tell the user what is missing.` });
+        answer({ decision: 'block', reason: `Local checks are pending for ${client}. For ordinary edits call build_and_test and follow xpp-change. For a merge follow merge-branches. If the user chose Quick for this merge, leave the checks pending and report what was skipped without starting a build. If stopping on purpose, explain why.` });
     }
 } else if (edited.length) {
     for (const f of edited) checkEdit(f);

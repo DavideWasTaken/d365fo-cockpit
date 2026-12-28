@@ -5,7 +5,7 @@ description: Move X++ changes between the Azure DevOps branches of a Dynamics 36
 
 # Merge between branches
 
-A merge runs on a separate local working copy of the receiving branch, for example `Contoso-UAT` for `Contoso`. Always build and run the applicable automated checks. The user decides whether to repeat the UI test, then approves the check-in separately.
+A merge runs on the receiving working copy, for example `Contoso-UAT` for `Contoso`. The user chooses the local checks for each merge before any build and approves the check-in separately.
 
 For a comparison alone, follow the local branch comparison in `d365-setup`. A request to diagnose a difference or list candidates authorizes no merge or check-in. Only add a working copy when the user asks for it or confirms that they handle merges into that branch.
 
@@ -33,14 +33,22 @@ To bring a hotfix back from UAT to development, open the development branch and 
 
 `undo` discards the merge and every other pending change of this branch: ask first.
 
-## 4. Build, test, check in
+## 4. Choose the local checks once per merge
 
-Only the primary profile accepts ordinary check-ins. On a secondary copy all pending items must carry the TFVC `Merge` flag. If there are unrelated edits, report them and stop. Never discard changes to make the check pass.
+All pending items must carry the TFVC `Merge` flag, including when merging a hotfix back to the primary branch. Report unrelated edits and stop. Never discard changes to make the check pass.
 
-1. `build_and_test`. A failure often means that a changeset left behind is needed: name it, and ask. Do not write new code into this branch to make it compile, unless the user agrees.
-2. After a successful build and automated checks, ask once per merge in the user's language, unless they already chose for this merge. “Would you like to retest the UI on the local copy of the receiving branch or go straight to the check-in preview?” Wait for the answer before starting Dynamics. This applies in both directions, including a hotfix merged back to the primary branch.
-   - **Retest the UI.** Follow steps 5–7 of `xpp-change` on the receiving copy. Report any failure or blocker before proceeding.
-   - **Go to the preview.** Leave Dynamics closed. Report that the local UI test was skipped and mention earlier testing only if confirmed by the user.
-3. Follow step 8 of `xpp-change` without `files`. The files of a merge always go together. Confirm the receiving branch, work item, action and changeset comment. Follow the team's comment convention. Show the proposed Discussion entry, one line per file, resolved conflicts, changes left behind and test results. Both paths require separate approval of the preview before sending.
+After reviewing dependencies and resolving conflicts, **before building**, ask one question in the user's language. “Which checks do you want for this merge? Quick skips local checks, Standard builds and runs automated checks, Full also repeats the UI test.” Wait for the choice. If the user already chose for this merge, follow it without asking again. Translate the options naturally, for example Rapido, Standard and Completo in Italian.
+
+- **Quick** (`quick`). Only on explicit request, including a request to skip the local build. Go straight to the preview. Skip `build_and_test`, database sync, SysTest, compiler reference refresh and UI testing. Leave the local build and test markers intact. Never use `testsNotPassed` for Quick.
+- **Standard** (`standard`). Run `build_and_test` on the receiving copy. Leave Dynamics closed.
+- **Full** (`full`). Run the Standard checks. Once green, follow steps 5–7 of `xpp-change` on the receiving copy for the UI test. Report any blocker or failure before proceeding.
+
+If conflicts required manual edits or a dependency is uncertain, explain the risk and recommend Standard. Prior testing elsewhere or a request to skip just the UI does not authorize skipping the build. Never switch to Quick to get past a failed check. Report failures, identify any missing changesets and ask before adding code or changesets. Do not carry a choice into another merge.
+
+## 5. Preview and check in
+
+Follow step 8 of `xpp-change` without `files`. Pass the selected `mergeMode` to `check_in` **both** for the preview and for the approved submission. Use the team's comment convention. Show the branch, work item, action, changeset comment, proposed Discussion entry, one line per file, resolved conflicts and changes left behind. Report the mode, actual results and every skipped check. Only mention earlier testing confirmed by the user.
+
+Obtain separate approval of the preview in every mode. A different mode requires a new preview and approval. Quick leaves local binaries, database and compiler references potentially stale. Report this when relevant. Do not rebuild as part of cleanup. Before later local testing or debugging, update the working copy, run `build_and_test` and refresh references if needed.
 
 If TFVC queues a gated shelveset, report validation as pending and call `progress` while Cockpit follows the matching build. Verify the final changeset on the receiving branch, work item link, Discussion entry and state. If the server refuses or the outcome is unclear, report the message and any unverified steps. Stop without resubmitting or bypassing a policy. Leave local pending changes for review. Deployment is separate. After a successful merge check-in, reopen the primary working copy for development.

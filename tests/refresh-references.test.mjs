@@ -10,7 +10,7 @@ const node = path.join(tools, 'node24', 'node.exe');
 const sdk = path.join(tools, 'mcp/node_modules/@modelcontextprotocol/sdk');
 const installed = fs.existsSync(node) && fs.existsSync(path.join(sdk, 'dist/esm/client/index.js'));
 
-async function cockpit(t) {
+async function cockpit(t, clientName = 'fixture') {
     const load = file => import(pathToFileURL(path.join(sdk, 'dist/esm', file)));
     const { Client } = await load('client/index.js');
     const { StdioClientTransport } = await load('client/stdio.js');
@@ -18,7 +18,7 @@ async function cockpit(t) {
     const root = fs.mkdtempSync(path.join(temp, 'cockpit-refresh-'));
     const modules = path.join(root, 'tools/mcp/node_modules');
     const link = path.join(modules, '@modelcontextprotocol/sdk');
-    const client = new Client({ name: 'fixture', version: '1' });
+    const client = new Client({ name: clientName, version: '1' });
     t.after(async () => {
         await client.close();
         if (fs.lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(link);
@@ -94,7 +94,7 @@ test('ordinary check-ins stay on the main profile even after opening another bra
     assert.doesNotMatch(text(await open('Example')), /merge-only/i);
 });
 
-test('only merge operations offer a UI retest or the preview, in either direction', async t => {
+test('merge guidance offers three modes before building, in either direction', async t => {
     if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
     const { call, text, write } = await cockpit(t);
     write('scripts/merge.ps1', `
@@ -105,7 +105,7 @@ test('only merge operations offer a UI retest or the preview, in either directio
         }
         Write-Host "fixture $Action"
     `);
-    const choice = /ask.*retest.*UI.*preview/i;
+    const choice = /ask once.*Quick.*Standard.*Full/i;
     for (const client of ['Example-UAT', 'Example']) {
         const opened = text(await call('open_client', { client }));
         if (client === 'Example') assert.match(opened, /ordinary.*browser check/i);
@@ -119,12 +119,97 @@ test('only merge operations offer a UI retest or the preview, in either directio
             assert.ok(!result.isError, text(result));
             const output = text(result);
             if (action === 'apply' || action === 'resolved') {
-                assert.match(output, /build_and_test.*succeeds/i);
+                assert.match(output, /before.*build/i);
+                assert.match(output, /Quick.*skip.*Standard.*build_and_test.*Full.*UI/i);
                 assert.match(output, choice);
                 assert.match(output, /separate.*approval/i);
             } else assert.doesNotMatch(output, choice);
         }
+        // A previous Quick merge may still need a local build. A no-op is not a new merge.
+        const again = await call('merge', { action: 'apply', from, changesets: [41] });
+        assert.doesNotMatch(text(again), choice);
     }
+});
+
+test('only an explicit Quick merge skips the MCP preview build and its mode never carries over', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { client, call, text, write, root } = await cockpit(t);
+    write('scripts/build.ps1', `
+        param($Client, [switch]$Changed)
+        if (!$Changed) { throw 'Expected incremental build' }
+        Write-Host "local build $Client"
+    `);
+    write('scripts/check-in.ps1', `
+        param($Client, $MergeMode, $Code, $WorkItem, $Action, $Comment, $Files, $TestsNotPassed)
+        Write-Host "check-in $Client [$MergeMode] $Code"
+    `);
+    const tool = (await client.listTools()).tools.find(t => t.name === 'check_in');
+    assert.deepEqual(tool.inputSchema.properties.mergeMode.enum, ['quick', 'standard', 'full']);
+    const check = extra => call('check_in', { workItem: 1, action: 'associate', comment: 'Example', ...extra });
+    for (const name of ['Example-UAT', 'Example']) {
+        await call('open_client', { client: name });
+        const marker = 'clients/' + name + '/build/needs-build';
+        write(marker, '');
+        for (const args of [{mergeMode: 'quick', files: ['Rule.xml']}, {mergeMode: 'quick', testsNotPassed: true}, {mergeMode: 'wrong'}]) {
+            const rejected = await check(args);
+            assert.ok(rejected.isError, text(rejected));
+            assert.doesNotMatch(text(rejected), /local build|check-in Example/);
+        }
+        for (const code of [undefined, '1234ABCD']) {
+            const result = await check({ mergeMode: 'quick', code });
+            assert.ok(!result.isError, text(result));
+            assert.ok(text(result).includes('check-in ' + name + ' [quick]' + (code ? ' ' + code : '')));
+            assert.doesNotMatch(text(result), /local build/);
+            assert.ok(fs.existsSync(path.join(root, marker)));
+        }
+        for (const mergeMode of [undefined, 'standard', 'full']) {
+            const result = await check({ mergeMode });
+            assert.ok(!result.isError, text(result));
+            assert.match(text(result), /local build/);
+            assert.ok(text(result).includes('check-in ' + name + ' [' + (mergeMode ?? '') + ']'));
+        }
+    }
+});
+
+test('only the most recent merge preview can be submitted, once', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, text, write } = await cockpit(t);
+    write('scripts/build.ps1', 'param($Client, $Changed)');
+    write('scripts/check-in.ps1', `
+        param($Client, $MergeMode, $Code, $WorkItem, $Action, $Comment, $TestsNotPassed)
+        if ($Code) { Write-Host "Sent $MergeMode" }
+        else { Write-Host "Preview $MergeMode" }
+    `);
+    const check = (mergeMode, code) => call('check_in', { workItem: 1, action: 'associate', comment: 'Example', mergeMode, code });
+    await call('open_client', { client: 'Example-UAT' });
+    assert.match(text(await check('quick')), /Preview quick/);
+    assert.match(text(await check('standard')), /Preview standard/);
+    const stale = await check('quick', '1234ABCD');
+    assert.ok(stale.isError, text(stale));
+    assert.doesNotMatch(text(stale), /Sent quick/);
+    assert.match(text(await check('standard', 'ABCD1234')), /Sent standard/);
+    assert.ok((await check('standard', 'ABCD1234')).isError);
+});
+
+test('Codex still needs a new user reply after a Quick preview', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, text, write } = await cockpit(t, 'codex-fixture');
+    write('scripts/check-in.ps1', `
+        param($Client, $MergeMode, $Code, $WorkItem, $Action, $Comment, $TestsNotPassed)
+        if ($Code) { Write-Host "Sent $MergeMode" }
+        else { Write-Host "Preview $MergeMode" }
+    `);
+    await call('open_client', { client: 'Example-UAT' });
+    const args = { workItem: 1, action: 'associate', comment: 'Example', mergeMode: 'quick' };
+    const note = 'clients/Example-UAT/build/user-message';
+    write(note, '');
+    assert.match(text(await call('check_in', args)), /Preview quick/);
+    const send = () => call('check_in', { ...args, code: '1234ABCD' });
+    const early = await send();
+    assert.ok(early.isError);
+    assert.match(text(early), /message of the user/);
+    write(note, '');
+    assert.match(text(await send()), /Sent quick/);
 });
 
 test('SQL tool identifies the local test database before and after branch selection', async t => {

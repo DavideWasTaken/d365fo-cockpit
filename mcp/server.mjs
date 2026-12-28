@@ -11,7 +11,7 @@ import { selectNaming, checkCreation } from './naming.mjs';
 import { withClientReferences } from './custom-references.mjs';
 import { referenceState } from './reference-state.mjs';
 
-const identity = { name: 'd365fo-cockpit', version: '1.5.0' };
+const identity = { name: 'd365fo-cockpit', version: '1.6.0' };
 const root = process.env.D365_ROOT || 'C:\\D365';
 const d365fo = path.join(root, 'tools', 'mcp', 'node_modules', 'd365fo-mcp', 'dist', 'index.js');
 const sdk = createRequire(d365fo);   // the MCP library comes with d365fo-mcp
@@ -34,7 +34,8 @@ const readClient = (name) => JSON.parse(fs.readFileSync(path.join(clientDir(name
 
 const family = (name) => readClient(name).branchOf ?? name;   // Contoso and its branch Contoso-UAT belong together
 const mergeOnly = c => Boolean(c.tfvc?.branch && (c.branchOf || c.tfvc.mergeFrom));
-const mergeChecks = 'Once conflicts are resolved and build_and_test succeeds, ask once per merge whether to retest the UI locally or go straight to the check-in preview. If the user already chose, follow that choice. Sending requires separate approval of the preview.';
+const mergeModes = ['quick', 'standard', 'full'];
+const mergeChecks = 'After reviewing dependencies and resolving conflicts, ask once per merge before building unless the user already chose. Quick skips local build, database sync, SysTest and UI. Standard runs build_and_test without UI. Full adds the local UI test. Recommend Standard for conflicts or uncertain dependencies. Pass mergeMode to check_in for both preview and send. Sending requires separate approval of the preview.';
 
 let open;          // the client of this conversation
 let xpp;           // connection to that client's d365fo-mcp server
@@ -144,10 +145,12 @@ function describe(name) {
 // In Codex a hook cannot ask the user, and Codex can be set to never ask. So a check-in needs a message of the user after
 // the preview: the hook in guard.mjs notes each one. Without approved hooks there is no note, and nothing is sent.
 let previewed;
-function requireAnswer(name) {
+function requireAnswer(values) {
+    // A reply to a later Standard preview must not authorize an earlier Quick request.
+    if (previewed?.request !== JSON.stringify(values)) throw new Error('Nothing was sent. Use the same working copy, merge mode and details as the latest preview, or request a new preview and approval.');
     if (!/codex/i.test(server.getClientVersion()?.name ?? '')) return;
-    const note = path.join(clientDir(name), 'build', 'user-message');
-    const answered = previewed && fs.existsSync(note) && fs.statSync(note).mtimeMs > previewed;
+    const note = path.join(clientDir(values.Client), 'build', 'user-message');
+    const answered = fs.existsSync(note) && fs.statSync(note).mtimeMs > previewed.at;
     if (!answered) throw new Error('Nothing was sent. Show the user the preview and wait for their answer: a check-in needs a message of the user after it. If the user did answer, the hooks of this plugin are not active: ask them to type /hooks and approve them, then start from the preview.');
 }
 
@@ -395,7 +398,7 @@ const tools = [
     },
     {
         name: 'build_and_test',
-        description: 'Builds what changed in the open client, with Microsoft\'s best practice check, updates its local database and runs the SysTest classes of the change in progress, not the ones the client already had. Stops at the first step that fails. Call it after every change.',
+        description: 'Builds what changed in the open client, checks best practices, updates its local database and runs the SysTest classes of the change. Stops at the first failure. Required for ordinary edits and Standard or Full merges. Skip for a Quick merge.',
         input: { tests: list('Only these test classes, while you fix one. Leave out to run all those of the change, which a finished change needs') },
         run: ({ tests: only }) => {
             const Client = openClient();
@@ -436,22 +439,44 @@ const tools = [
             const steps = [{ script: 'merge', values: { Client, Action: action, WorkItem: workItem, Changesets: changesets, Files: files, TakeSource: takeSource === true, From: from } }];
             if (action !== 'list') steps.push(() => refreshIndex(Client));
             if (action === 'apply' || action === 'resolved') {
-                steps.push(() => has(Client, 'build', 'needs-build') ? mergeChecks : '');
+                // A previous Quick merge can leave this marker in place even for a no-op.
+                const stamp = () => fs.statSync(path.join(clientDir(Client), 'build', 'needs-build'), { bigint: true, throwIfNoEntry: false })?.mtimeNs;
+                const before = stamp();
+                steps.push(() => stamp() !== before ? mergeChecks : '');
             }
             return startJob(`merge ${action}`, steps);
         },
     },
     {
         name: 'check_in',
-        description: 'Checks in on the active branch. Use the primary copy for ordinary changes. Secondary copies accept only complete TFVC merges without files. Preview without code. Read the diff and show branch, files, work item, action, TFVC comment, Discussion message and test result. Only after a clear yes call again with the code. A gated submission waits for the final changeset. Call progress while running. Never resubmit to repair a work item.',
-        input: { files: list('Every file of this change and nothing else, for example ContosoExt/ContosoExt/AxClass/CreditCheck.xml. Include label files and test classes that belong to it. Leave out after a merge: its files always go together'), workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' }, action: { type: 'string', enum: ['associate', 'resolve'], description: 'Both actions link the verified changeset and post its comment to Discussion. associate keeps the work item state. resolve applies the check-in transition.' }, comment: text('Approved TFVC comment. The Discussion entry includes the final server comment and changeset number.'), testsNotPassed: flag('Send although the tests did not pass. Only if the user, who was told which tests fail and why, asked for it'), code: text('From the preview, only after the user\'s yes') }, required: ['workItem', 'action', 'comment'],
-        run: ({ files, workItem, action, comment, testsNotPassed, code }) => {
+        description: 'Check in ordinary changes on the primary copy or a complete TFVC merge on either copy. Preview without code. Read the diff and show the branch, files, work item, action, TFVC comment, Discussion entry, mode and checks run or skipped. Only after a clear yes call again with the same arguments and code. Call progress during gated validation. Never resubmit to repair a work item.',
+        input: {
+            files: list('Every file of an ordinary change, including labels and test classes. Omit for merges.'),
+            mergeMode: { type: 'string', enum: mergeModes, description: 'Only for a complete TFVC merge. Use the same choice on preview and send. Quick requires explicit user choice and skips local checks. Standard requires build_and_test. Full also requires a local UI test before preview.' },
+            workItem: { type: 'integer', minimum: 1, description: 'Chosen by the user' },
+            action: { type: 'string', enum: ['associate', 'resolve'], description: 'Both actions link the verified changeset and post its comment to Discussion. associate keeps the work item state. resolve applies the check-in transition.' },
+            comment: text('Approved TFVC comment. The Discussion entry includes the final server comment and changeset number.'),
+            testsNotPassed: flag('Send although the tests did not pass. Only if the user was told which tests failed and asked to send anyway. Omit for Quick.'),
+            code: text('From the preview, only after the user approves it'),
+        },
+        required: ['workItem', 'action', 'comment'],
+        run: ({ files, workItem, action, comment, mergeMode, testsNotPassed, code }) => {
             const Client = openClient();
             const cfg = readClient(Client);
             if (mergeOnly(cfg) && files?.length) throw new Error(`${Client} is merge-only. Use open_client on ${cfg.branchOf} (${cfg.tfvc.mergeFrom}) for ordinary changes. Nothing was sent.`);
-            if (code) requireAnswer(Client);
-            const send = { script: 'check-in', values: { Client, Files: files, WorkItem: workItem, Action: action, Comment: comment, TestsNotPassed: testsNotPassed === true, Code: code } };
-            return startJob('check-in', code ? [send] : [{ script: 'build', values: { Client, Changed: true } }, send, () => { previewed = Date.now(); return ''; }]);
+            if (mergeMode !== undefined && !mergeModes.includes(mergeMode)) throw new Error('Invalid mergeMode. Choose quick, standard or full.');
+            if (mergeMode && files?.length) throw new Error('A merge must include every pending item. Omit files.');
+            if (mergeMode === 'quick' && testsNotPassed) throw new Error('Quick skips checks. Omit testsNotPassed.');
+            const values = { Client, Files: files, WorkItem: workItem, Action: action, Comment: comment, MergeMode: mergeMode, TestsNotPassed: testsNotPassed === true };
+            if (code) requireAnswer(values);
+            previewed = undefined;
+            const send = { script: 'check-in', values: { ...values, Code: code } };
+            if (code) return startJob('check-in', [send]);
+            const steps = mergeMode === 'quick' ? [] : [{ script: 'build', values: { Client, Changed: true } }];
+            return startJob('check-in', [...steps, send, () => {
+                previewed = { request: JSON.stringify(values), at: Date.now() };
+                return '';
+            }]);
         },
     },
     {

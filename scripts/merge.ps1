@@ -88,7 +88,7 @@ try {
         }
         $waiting = @(Get-Conflicts)
         foreach ($f in 'needs-build', 'needs-test') { [IO.File]::WriteAllText("$clientDir\build\$f", '') }
-        Write-Host "$Client : $(if ($waiting) { "still in conflict: $($waiting -join ', ')" } else { 'no conflicts left. Build and test it' })"
+        Write-Host "$Client : $(if ($waiting) { "still in conflict: $($waiting -join ', ')" } else { 'no conflicts left. Standard is recommended after conflict resolution.' })"
         return
     }
 

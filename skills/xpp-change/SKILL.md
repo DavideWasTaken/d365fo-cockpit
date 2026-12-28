@@ -7,6 +7,8 @@ description: Make, fix or extend X++ code or metadata of a Dynamics 365 F&O clie
 
 The tools come from the `dynamics-365` MCP server. Work through the steps in order. A change is finished only when step 7 is done. Step 8 needs the user's answer.
 
+For a branch merge, including edits to resolve conflicts, follow `merge-branches` first. Choose the merge mode before any local build. Ordinary development changes always require a successful build.
+
 ## 1. Open the client and understand
 
 - Call `open_client` with the client the user named. If it says the client is not ready, follow the `d365-setup` skill first.
@@ -51,7 +53,7 @@ Call `build_and_test`. It builds what changed, updates the local database and ru
 
 ## 5. Try it in the browser
 
-For a branch merge, follow the UI choice in step 4 of `merge-branches` before opening Dynamics. The user can go straight to the preview after the automated checks. Record the skipped UI test and still ask for approval of the preview in step 8.
+For a branch merge, only Full includes this step. Follow the mode already chosen in `merge-branches` without asking a second UI question.
 
 For ordinary development, create the records the change needs and use it as a user would. Skip this step only for logic that no form shows or starts, and say so in the report. Only after step 4 is green. Without a change there is nothing to try: do not create test classes or records just to set up or open a client.
 
@@ -92,16 +94,20 @@ Never say something is tested when it was only built.
 
 Only for clients linked to Azure DevOps. Never start it by yourself, and never pick for the user. Confirm the active working copy before preview and again before sending. If the branch changes, stop and get a new preview and approval for the intended target. Secondary copies accept only whole TFVC merges through the `merge-branches` workflow.
 
+For merges in either direction, omit `files` and use the same `mergeMode` (`quick`, `standard` or `full`) on both calls. Show the mode and skipped checks in the preview. All merge files go together. For ordinary edits omit `mergeMode` and supply the files as described below.
+
 1. Call `work_items`, with `search` if the user named a topic. Confirm the work item, action and changeset comment together. Both actions link the changeset and post in Discussion. Associate keeps the current state. Resolve changes it according to the work item process. Propose the best matching item and a one-line comment that says what changes for the business.
-2. Call `check_in` with the answers, without `code`. In `files` put every file of this change and nothing else, labels and test classes included. It sends nothing. If it lists files that are NOT included, tell the user: they stay pending, and the build and the tests ran with them too. It refuses when the tests did not pass: go back to the code. If they cannot pass here, for example because they need the client's data, say which ones and why, and use `testsNotPassed` only if the user asks to send it anyway. If one of them belongs to this change, add it and call again.
+2. Call `check_in` with the answers, without `code`. It sends nothing.
+   - For ordinary edits, list every file of this change in `files`, including labels and tests. Report any excluded files. They stay pending and were part of the local checks. If an excluded file belongs to this change, include it and preview again.
+   - If tests failed, investigate first. If they cannot pass here, explain why. Use `testsNotPassed` only on explicit request. Quick skips local checks and never takes that flag.
 3. Read `check-in.diff`, whose path is in the answer, then show the user this summary, written from the differences and not from memory:
    - the exact destination branch from the preview
    - one line per file: its name, new, changed or deleted, and what changes in it in plain words
    - the work item, action, effect on its state, changeset comment and test result
    - the proposed Discussion entry, `Associated with changeset <id>: <comment>` or `Resolved with changeset <id>: <comment>`. Cockpit uses the final ID and server comment, including `***NO_CI***` if present.
-   - which files are test classes: the user decides whether they go too
+   - which files are test classes. Only ordinary check-ins allow a file selection.
 
-   If every line of a file differs, its line endings changed: restore them, build again and start over.
+   If every line differs, check for unwanted line ending changes. After correcting them, repeat the checks for the chosen workflow and generate a new preview.
 4. Ask for a clear yes to that list. "Looks good" about the code is not a yes to the check-in.
 5. After the yes, call `check_in` again with the same answers and the `code`. If anything changed in between it refuses: show the new summary and ask again.
 6. If TFVC queues a gated shelveset, report that validation is pending. Call `progress` while the job runs. Cockpit matches the build to the shelveset and waits for success. For both direct and gated check-ins, it verifies the final changeset before linking it, commenting on the link and posting in Discussion.

@@ -117,9 +117,15 @@ The first preview registers the private TFVC workspace `cockpit-Contoso-UAT` on 
 
 These steps leave both branches unchanged on the server. To see which changesets could explain a difference, run `.\scripts\merge.ps1 -Client Contoso-UAT -Action List`. This only lists candidates. It applies no changes and performs no check-in.
 
-For a merge in chat, choose whether to repeat the UI test locally or go straight to the preview once the build and automated checks pass. Both paths require your approval before sending.
+### Choose the checks for a merge
 
-On secondary copies, omit `-Files` and review the whole merge. During preview and again before sending, Cockpit checks that every pending item carries the TFVC `Merge` flag. It rejects ordinary edits, mixed submissions and unresolved conflicts. A resolved file can carry both `Merge` and `Edit`, so review its diff too. The guard applies to Cockpit check-ins. Other tools use the permissions and policies configured in Azure DevOps.
+Choose a [merge mode](how-it-works.md#merge-modes) once per merge, before the local build. Ask for Quick to skip the local build, database sync, SysTest and UI test. Standard runs the local build and automated checks. Full adds a local UI test.
+
+When using the tools directly, complete the checks for your mode before requesting the preview. Pass `mergeMode` (`quick`, `standard` or `full`) to `check_in`, or use `-MergeMode Quick`, `-MergeMode Standard` or `-MergeMode Full` with `check-in.ps1`. Use the same mode for preview and submission. Changing modes requires a new preview and approval. Omit the option for ordinary edits. Without it, the usual local build and test requirements apply.
+
+Select the changesets and submit all files of the resulting merge together. Omit `files` or `-Files`. During preview and again before sending, Cockpit checks that every pending item carries the TFVC `Merge` flag. This applies to all secondary copies and to all three modes on the primary branch, including hotfixes. Unrelated edits and unresolved conflicts block submission. A resolved file can carry both `Merge` and `Edit`, so review its diff too. Azure DevOps still enforces its permissions and [gated check-in](#gated-check-ins) policies.
+
+Quick marks the local checks as skipped. You cannot combine it with `testsNotPassed` or `-TestsNotPassed`. The local build, database and compiler references may still reflect the previous code. Before testing or debugging locally, bring the receiving copy up to date, run `build_and_test` and [refresh references if needed](#after-a-code-change).
 
 ## Gated check-ins
 

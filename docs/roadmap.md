@@ -10,7 +10,7 @@ All features listed below have been tested on real client projects.
 |---|---|
 | One plugin for Claude Code | Setup, clients, changes, tests and check-in from a conversation, which stays on one client |
 | The same plugin for Codex | Same tools, method and rules, including a selective TFVC merge |
-| Client setup | Client, sign-in, branch, packages in dependency order, database, tests and index, guided by Claude |
+| Client setup | Claude Code or Codex guides you through sign-in, branch selection, packages in dependency order, database, tests and indexing |
 | Azure DevOps sign-in | Separate Azure CLI profiles, silent renewal and account checks for REST and TFVC |
 | Get latest | One organization, account and workspace per client, with a preview |
 | Local X++ build | Custom and third-party packages, with compiler errors and best practices |
@@ -19,7 +19,7 @@ All features listed below have been tested on real client projects.
 | Dynamics in the browser | The client's forms in Chrome, with IIS Express |
 | Work items and check-in | Review the files, changeset comment, work item and proposed Discussion entry before approving |
 | [Check-in automation](how-it-works.md#check-in-and-discussion) | Track gated validation by shelveset. For direct and gated check-ins, verify the final changeset, link it and post in Discussion |
-| [Branch merges](#branch-merges) | Merge selected TFVC changesets, build locally and choose whether to repeat the UI test |
+| [Branch merges](#branch-merges) | Merge selected TFVC changesets and review all files together before check-in |
 | Exact "where is it used" | Find references in the code and metadata of indexed packages using Microsoft's compiler. Without the index, Cockpit searches by name. |
 | Several clients open in Chrome | One site, sign-in and database per client, at the same time |
 | [Dynamics version updates](#dynamics-version-updates) | A client's code on a new Microsoft version, first in a copy, then for good. The old version can be removed from one client or from all |
@@ -32,18 +32,25 @@ Microsoft's own `SyncEngine` and `SysTestConsole` programs run the Dynamics kern
 2. The database is updated: only the changed tables, views and entities, when that is enough.
 3. The SysTest classes that the change adds or edits run against that database. The ones already in the client's Azure DevOps are not run: they expect its data, and may call its external systems. A failure sends the change back to the code.
 
-What this does not cover: batch jobs, reports and integrations. Forms are tried in Chrome, by Claude or by hand.
+Check batch jobs, reports and integrations in the client's test environment. You can try forms in the browser with Claude Code, Codex or by hand.
 
 ## Branch merges
 
 You can [add a second working copy](setup.md#add-a-second-branch), such as `Contoso-UAT`, to investigate a problem before deciding whether to merge. Each branch has its own source, workspace, index, build and local test database. [Compare DEV and UAT](how-it-works.md#compare-dev-and-uat) by repeating the same steps with matching test data.
 
-- The rules belong to the client: the branches and what is not merged yet are read from the server.
-- Start from a work item or a list of changesets. Choose the exact changesets to merge. Cockpit builds the receiving copy and runs the applicable automated checks.
-- After those checks pass, choose whether to repeat the UI test locally or go straight to the preview. Both paths require approval of the preview before check-in.
-- It warns when an older change of the same file stays behind, and stops when one sits between the chosen ones.
-- Conflicts are never settled silently: Claude shows both sides and proposes, the user decides.
-- Hotfixes go back the same way, as [Microsoft recommends](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide): made in the release branch, then integrated into main.
+Start from a work item or a list of changesets. Cockpit reads the candidates from Azure DevOps. Choose the exact changesets to merge. Cockpit warns about earlier changes to the same file and stops if an unselected changeset falls between two selected ones on that file. The assistant checks dependencies and asks you how to resolve conflicts.
+
+Before any local build, the assistant asks once which mode to use for this merge, unless you already chose one. If a conflict required a manual fix or a dependency is uncertain, it recommends Standard.
+
+| Mode | Checks on the receiving copy |
+|---|---|
+| Quick | Only on explicit request. Skip the local build, database sync, SysTest and UI test and go straight to the preview. |
+| Standard | Build locally, check best practices, sync the database and run applicable SysTest classes. Skip the UI test. |
+| Full | Run the Standard checks and repeat the UI test locally. |
+
+Every mode requires your approval of the whole merge preview and respects [Azure DevOps validation](setup.md#gated-check-ins). Our [real client merges](how-it-works.md#measured-results) included a local build. We tested Quick offline.
+
+Hotfixes go back the same way, as [Microsoft recommends](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide). Make the fix in the release branch, then integrate it into main.
 
 ## Dynamics version updates
 
@@ -52,7 +59,7 @@ A new Microsoft version is tried on a copy of the client, before anyone updates 
 1. The user downloads the files of the new version from Lifecycle Services, once for all clients.
 2. `try_version` appends the target version to the client's name and creates a copy with the same code, its own local database and no link to Azure DevOps.
 3. The copy is built and its database synchronized. That lists what breaks, the best practice warnings that the new version adds, and the client's extensions of standard forms that Microsoft retired: they still compile, but the menu opens another form. An update can stay compatible at runtime and still [stop custom code from compiling](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/migration-upgrade/update-guide).
-4. Claude fixes the client's own code in the copy and tries it in Chrome. Third-party packages need the vendor's version.
+4. The assistant fixes the client's own code in the copy and tries it in the browser. Third-party packages need the vendor's version.
 5. When the client is really updated, `apply` moves it to the new version. The fixes become pending changes, and the check-in stays the user's decision. The local database starts empty again.
 6. `remove_version` removes the old version from one client or from all. Microsoft's files go when no client uses them.
 
@@ -63,7 +70,7 @@ Knowing which version each environment runs, making the deployable package and a
 | Task | In the cockpit |
 |---|---|
 | Get latest, pending changes, check-in, work items | Works today |
-| Write and review X++ | MCP server with Claude |
+| Write and review X++ | MCP server with Claude Code or Codex |
 | Build and fix compile errors | Works today |
 | Best practice checks | With builds |
 | Unit tests (SysTest), database sync | Works today |
@@ -95,7 +102,7 @@ Knowing which version each environment runs, making the deployable package and a
 | Sign-in | One Entra application in the developer's own company | Dynamics accepts only Entra sign-in. Nothing is created in a client's directory |
 | Test database | A copy of Microsoft's empty database for that version | A database created from nothing has no license, so most of Dynamics stays switched off and tests cannot start |
 | X++ tools | Upstream npm package, pinned version, passed through by the cockpit server | Updates keep coming, with no fork to maintain |
-| One client per conversation | Fixed at `open_client` | What Claude read about one client cannot end in the code of another |
+| One client per conversation | `open_client` allows switching between branches of the same client | Helps prevent accidental changes to another client's code |
 | Test data | Each try creates its own records, and nothing is cleaned | No copies of the database, and no leftovers to depend on |
 | Credentials | Encrypted by Windows, one per client | Never shared between clients |
 | Check-in | Always confirmed by a person | After reviewing the files, work item, changeset comment and Discussion entry |

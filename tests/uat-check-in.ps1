@@ -96,7 +96,12 @@ function Invoke-Tf([string[]]$Command, [int[]]$Allowed) {
 
     Copy-Item -LiteralPath "$PSScriptRoot\..\scripts\gated-check-in.ps1" -Destination $root
 
-    function Test-CheckIn([string]$Branch, [string[]]$Kinds, [switch]$SelectFile, [switch]$Conflict, [string]$Reject, [string]$Mode = 'direct', [switch]$Resolve) {
+    function Test-CheckIn(
+        [string]$Branch, [string[]]$Kinds, [switch]$SelectFile, [switch]$Conflict,
+        [string]$Reject, [string]$Mode = 'direct', [switch]$Resolve,
+        [string]$MergeMode, [switch]$TestsNotPassed, [string]$ChangeModeTo,
+        [switch]$EditAfterPreview, [switch]$AddUnrelatedEdit
+    ) {
         $name = switch ($Branch) { 'DEV' { 'Contoso' } 'CORE' { 'Example' } default { "Contoso-$Branch" } }
         $cfg = @{ name = $name; tfvc = @{ branch = "$/ERP/Trunk/$Branch"; collection = 'https://example.invalid' } }
         if ($Branch -notin 'DEV', 'CORE') {
@@ -120,6 +125,8 @@ function Invoke-Tf([string[]]$Command, [int[]]$Allowed) {
         }
         $params = @{ Client = $name; WorkItem = 123; Comment = 'Example' }
         if ($Resolve) { $params.Action = 'Resolve' }
+        if ($MergeMode) { $params.MergeMode = $MergeMode }
+        if ($TestsNotPassed) { $params.TestsNotPassed = $true }
         foreach ($kind in $Kinds) {
             $relative = "Shop/Shop/AxClass/Rule$($fixture.changes.Count).xml"
             $local = "$root\src\$([IO.Path]::GetFileName($relative))"
@@ -132,11 +139,15 @@ function Invoke-Tf([string[]]$Command, [int[]]$Allowed) {
             try { $report = (& "$root\check-in.ps1" @params 6>&1) -join "`n" }
             catch { $failure = $_.Exception.Message }
             if ($Reject) {
-                if (-not $failure -or $failure -notmatch $Reject -or $fixture.sent.Count -or $fixture.patches) {
+                if (-not $failure -or $failure -notmatch $Reject -or $fixture.calls -or $fixture.patches) {
                     throw "$Branch $phase ($Kinds) expected refusal /$Reject/, got '$failure' with $($fixture.sent.Count) files sent."
                 }
                 # The policy must reject the send path before validating any supplied preview code.
                 $params.Code = '00000000'
+            } elseif ($phase -eq 'send' -and ($ChangeModeTo -or $EditAfterPreview)) {
+                if ($failure -notmatch 'code does not match' -or $fixture.calls -or $fixture.patches) {
+                    throw "Stale approval accepted ($MergeMode -> $ChangeModeTo, edit=$EditAfterPreview): $failure"
+                }
             } elseif ($phase -eq 'send' -and $Mode -in 'gate-failed','wrong-files','wrong-comment','wrong-author','rejected','different-link','different-note','different-action') {
                 $pattern = @{
                     'different-link'='different link comment'; 'different-note'='different Discussion'; 'different-action'='different Discussion'
@@ -150,6 +161,23 @@ function Invoke-Tf([string[]]$Command, [int[]]$Allowed) {
                     throw "Unexpected preview for $Branch ($Kinds): $report"
                 }
                 $params.Code = $Matches[1]
+                if ($MergeMode -and $report -notmatch "Merge mode\s+$MergeMode\b") { throw "Preview missing mode $MergeMode" }
+                if ($MergeMode -eq 'Quick') {
+                    foreach ($word in 'SKIPPED', 'build', 'database sync', 'SysTest', 'UI') {
+                        if ($report -notmatch $word) { throw "Quick preview missing $word" }
+                    }
+                    if ($report -match 'older test result') { throw 'Quick reused a previous test result' }
+                } elseif ((Test-Path -LiteralPath "$root\build\tests.txt") -and $report -notmatch 'older test result') {
+                    throw 'A regular preview lost the recorded test result'
+                }
+                if ($ChangeModeTo) { $params.MergeMode = $ChangeModeTo }
+                if ($EditAfterPreview) { '<AxClass>Changed</AxClass>' | Set-Content -LiteralPath $fixture.changes[0].local }
+                if ($AddUnrelatedEdit) {
+                    $fixture.changes += [pscustomobject]@{
+                        type = 'File'; chg = 'Edit'; item = "$($cfg.tfvc.branch)/Metadata/Shop/Shop/AxClass/Other.xml"
+                    }
+                    $Reject = 'outside the merge'
+                }
             } else {
                 if ($fixture.calls -ne 1 -or ($fixture.sent -join '|') -ne (($fixture.changes | ForEach-Object { $_.item }) -join '|')) { throw 'Expected exactly one submission with all files' }
                 if ($fixture.patches -ne [int]($Mode -ne 'complete') -or $fixture.relations.Count -ne 1 -or $fixture.notes.Count -ne 1) { throw "Duplicate or missing work item update: $Mode" }
@@ -172,6 +200,45 @@ function Invoke-Tf([string[]]$Command, [int[]]$Allowed) {
     foreach ($case in 'gated','gate-failed','rejected','wrong-files','wrong-comment','wrong-author','linked','complete','different-link','different-note','different-action') {
         Test-CheckIn UAT 'Merge, Edit' -Mode $case
     }
+
+    # A Quick merge must leave the local copy unbuilt and untested for the next operation.
+    New-Item -ItemType Directory -Path "$root\run" | Out-Null
+    New-Item -ItemType File -Path "$root\run\database-ready", "$root\build\needs-build", "$root\build\needs-test" | Out-Null
+    'older test result' | Set-Content -LiteralPath "$root\build\tests.txt"
+    Test-CheckIn UAT @('Merge, Edit','Merge, Branch','Merge, Delete') -MergeMode Quick -Mode gated
+    Test-CheckIn DEV 'Edit Merge' -MergeMode Quick
+    Test-CheckIn UAT 'Merge, Edit' -MergeMode Quick -Mode gate-failed
+    Test-CheckIn UAT 'Merge, Edit' -MergeMode Quick -EditAfterPreview
+    Test-CheckIn UAT 'Merge, Edit' -MergeMode Quick -AddUnrelatedEdit
+    Test-CheckIn UAT @() -MergeMode Quick -Reject 'No pending TFVC merge'
+    Test-CheckIn UAT 'Merge, Edit' -MergeMode Quick -Conflict -Reject 'conflict'
+    Test-CheckIn UAT 'Merge, Edit' -MergeMode Quick -TestsNotPassed -Reject 'TestsNotPassed|test.*(override|exception)'
+    foreach ($branch in 'DEV','UAT') {
+        Test-CheckIn $branch 'Edit' -MergeMode Quick -Reject 'merge'
+        Test-CheckIn $branch @('Edit Merge','Edit') -MergeMode Quick -Reject 'merge'
+        Test-CheckIn $branch 'Edit Merge' -SelectFile -MergeMode Quick -Reject 'merge|file'
+    }
+    Test-CheckIn DEV 'Edit' -SelectFile -Reject 'green build'
+    Test-CheckIn DEV 'Edit' -SelectFile -TestsNotPassed -Reject 'green build'
+    Test-CheckIn UAT 'Edit Merge' -Reject 'green build'
+    foreach ($choice in 'Standard','Full') {
+        Test-CheckIn UAT 'Edit Merge' -MergeMode $choice -Reject 'green build'
+    }
+    Remove-Item -LiteralPath "$root\build\needs-build"
+    foreach ($choice in 'Standard','Full') {
+        Test-CheckIn UAT 'Edit Merge' -MergeMode $choice -Reject 'tests.*did not pass'
+    }
+    Remove-Item -LiteralPath "$root\build\needs-test"
+    # With all local checks satisfied, only the approved mode and content may be sent.
+    foreach ($choice in 'Quick','Standard','Full') {
+        Test-CheckIn UAT 'Edit Merge' -MergeMode $choice
+        Test-CheckIn DEV 'Edit' -SelectFile -MergeMode $choice -Reject 'merge|file'
+        Test-CheckIn DEV @('Edit Merge','Edit') -MergeMode $choice -Reject 'merge'
+        foreach ($other in 'Quick','Standard','Full') {
+            if ($other -ne $choice) { Test-CheckIn UAT 'Edit Merge' -MergeMode $choice -ChangeModeTo $other }
+        }
+    }
+    Test-CheckIn CORE 'Edit' -SelectFile
     Write-Host 'Offline branch check-in tests passed.'
 } finally {
     if ((Resolve-Path -LiteralPath $root).Path -eq $root -and (Split-Path -Parent $root) -eq $temp.TrimEnd('\')) {

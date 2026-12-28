@@ -9,6 +9,7 @@ param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Comment,
     [string[]]$Files,   # full paths, or paths under Metadata. The files of a merge are always all included
     [ValidateSet('Associate', 'Resolve')][string]$Action = 'Associate',
+    [ValidateSet('Quick', 'Standard', 'Full')][string]$MergeMode,   # only for this complete TFVC merge
     [switch]$TestsNotPassed,   # only when the user, told that the tests did not pass, wants to send the change anyway
     [string]$Code
 )
@@ -18,14 +19,22 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\gated-check-in.ps1"
 # The primary working copy owns ordinary check-ins. add-branch records its name and branch.
 $mergeOnly = $cfg.branchOf -or $cfg.tfvc.mergeFrom
+$quick = $MergeMode -eq 'Quick'
+if ($MergeMode -and $Files) { throw 'A merge mode requires the whole merge. Omit -Files. Nothing was sent.' }
+if ($quick -and $TestsNotPassed) { throw 'Quick skips local checks. Do not combine it with -TestsNotPassed.' }
 if ($mergeOnly -and $Files) {
     throw "$Client ($($cfg.tfvc.branch)) is merge-only. Use $($cfg.branchOf) ($($cfg.tfvc.mergeFrom)) for ordinary check-ins. Submit a complete merge without -Files. Nothing was sent."
 }
 Connect-Tfvc
-if (Test-Path "$clientDir\build\needs-build") { throw "$Client has changes without a green build. Run build.ps1 -Client $Client -Changed first." }
-$tests = if (-not (Test-Path "$clientDir\run\database-ready")) { 'NOT RUN: this client has no local database' }
-    elseif (Test-Path "$clientDir\build\needs-test") { 'NOT PASSED since the last change' } else { Get-Content "$clientDir\build\tests.txt" -ErrorAction SilentlyContinue }
-if ($tests -like 'NOT PASSED*' -and -not $TestsNotPassed) { throw "The tests of $Client did not pass since the last change. Run run-tests.ps1 -Client $Client first. Nothing was sent." }
+if ($quick) {
+    # Keep both dirty markers. A successful server build does not update the local binaries or database.
+    $tests = 'SKIPPED for this Quick merge: local build, database sync, SysTest and UI. Azure DevOps policies still apply.'
+} else {
+    if (Test-Path "$clientDir\build\needs-build") { throw "$Client has changes without a green build. Run build.ps1 -Client $Client -Changed first." }
+    $tests = if (-not (Test-Path "$clientDir\run\database-ready")) { 'NOT RUN: this client has no local database' }
+        elseif (Test-Path "$clientDir\build\needs-test") { 'NOT PASSED since the last change' } else { Get-Content "$clientDir\build\tests.txt" -ErrorAction SilentlyContinue }
+    if ($tests -like 'NOT PASSED*' -and -not $TestsNotPassed) { throw "The tests of $Client did not pass since the last change. Run run-tests.ps1 -Client $Client first. Nothing was sent." }
+}
 $item = Invoke-Api "wit/workitems/$($WorkItem)?api-version=7.1"
 $state = $item.fields.'System.State'
 $newState = if ($Action -eq 'Resolve') { (Invoke-Api "wit/workitemtransitions?ids=$WorkItem&action=checkin&api-version=7.1" -Organization).value[0].stateOnTransition }
@@ -37,11 +46,13 @@ $commentFile = "$clientDir\build\check-in-comment.txt"
 try {
     Assert-Workspace
     $changes = @(Get-PendingChanges)
+    if (-not $changes -and $MergeMode) { throw 'No pending TFVC merge. Nothing was sent.' }
     if (-not $changes) { Write-Host "$Client : nothing to check in"; return }
     # Check every pending item on both preview and send, before filtering the list.
-    if ($mergeOnly) {
+    if ($mergeOnly -or $MergeMode) {
         $ordinary = @($changes | Where-Object { $_.chg -notmatch '\bMerge\b' })
         if ($ordinary) {
+            if ($MergeMode) { throw "Merge mode requires every pending item to carry the TFVC Merge flag. Outside the merge: $($ordinary.item -join ', '). Nothing was sent." }
             throw "$Client ($($cfg.tfvc.branch)) is merge-only. These changes are outside the merge: $($ordinary.item -join ', '). Use $($cfg.branchOf) ($($cfg.tfvc.mergeFrom)) for ordinary changes. Nothing was sent."
         }
     }
@@ -68,7 +79,7 @@ try {
     $contents = $changes | Sort-Object { $_.item } | ForEach-Object { if ($_.local -and (Test-Path -LiteralPath $_.local -PathType Leaf)) { (Get-FileHash -LiteralPath $_.local).Hash } }
     $verb = if ($newState) { 'Resolved' } else { 'Associated' }
     $discussion = "$verb with changeset <id>: $Comment"
-    $bytes = [Text.Encoding]::UTF8.GetBytes((@($Client, $cfg.tfvc.collection, $devOpsAccount, $WorkItem, $Action, $state, $newState, $Comment, $discussion, $tests) + $lines + $contents) -join "`n")
+    $bytes = [Text.Encoding]::UTF8.GetBytes((@($Client, $cfg.tfvc.collection, $cfg.tfvc.branch, $devOpsAccount, $WorkItem, $Action, $state, $newState, $Comment, $discussion, $MergeMode.ToLowerInvariant(), $tests) + $lines + $contents) -join "`n")
     $expected = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($bytes)).Replace('-', '').Substring(0, 8)
 
     Write-Host "$Client : $($cfg.tfvc.collection) $($cfg.tfvc.branch)"
@@ -78,6 +89,7 @@ try {
         $others | ForEach-Object { Write-Host "    $_" }
     }
     Write-Host "  Work item  $WorkItem  $($item.fields.'System.WorkItemType'): $($item.fields.'System.Title')"
+    if ($MergeMode) { Write-Host "  Merge mode $MergeMode" }
     Write-Host "  Action     $(if ($newState) { "Resolve: $state -> $newState" } else { "Associate: it stays $state" })"
     Write-Host "  Comment    $Comment"
     Write-Host "  Discussion $discussion"
@@ -95,7 +107,7 @@ try {
         Write-Host "  Changes    $clientDir\build\check-in.diff"
         Write-Host "Nothing was sent. After the user's yes, run the same command with -Code $expected"; return
     }
-    if ($Code -ne $expected) { throw 'The code does not match: files, work item, action or comment changed since the preview. Nothing was sent.' }
+    if ($Code -ne $expected) { throw 'The code does not match the preview. Check the branch, files, merge mode, tests, work item, action and comment. Nothing was sent.' }
 
     [IO.File]::WriteAllText($commentFile, $Comment, (New-Object Text.UTF8Encoding $true))
     $submitted = [DateTime]::UtcNow

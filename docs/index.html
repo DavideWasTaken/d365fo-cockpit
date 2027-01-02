@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>D365FO Cockpit: Dynamics 365 F&amp;O development without a VM</title>
-<meta name="description" content="Work on all your Dynamics 365 Finance &amp; Operations clients from one Windows PC, with Claude Code or Codex and no development VM.">
-<meta property="og:title" content="D365FO Cockpit">
-<meta property="og:description" content="All your Dynamics 365 F&amp;O clients on one PC. No development VM.">
+<title>D365FO Cockpit · Build custom X++ for Dynamics 365 F&amp;O</title>
+<meta name="description" content="Describe a Dynamics 365 Finance &amp; Operations feature. Use Claude Code or Codex to write X++ extensions, build packages and test changes on Windows without a development VM.">
+<meta property="og:title" content="D365FO Cockpit · Develop custom X++">
+<meta property="og:description" content="From a customer requirement to an X++ extension, a local Dynamics test and a check-in preview.">
 <meta property="og:image" content="https://davidewastaken.github.io/d365fo-cockpit/img/social.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
@@ -16,8 +16,8 @@
 * { box-sizing:border-box; margin:0 }
 html { scroll-behavior:smooth }
 body { background:var(--paper); color:var(--ink); font:18px/1.6 "Segoe UI",system-ui,sans-serif }
-h1,h2,h3,.brand,.btn,.num,.tag { font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif }
-h1 { font-size:clamp(2.5rem,5.4vw,4.1rem); line-height:1.04; font-weight:700; font-stretch:88%; letter-spacing:-.01em; text-wrap:balance }
+h1,h2,h3,.brand,.btn,.num,.example-title { font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif }
+h1 { font-size:clamp(2.45rem,5vw,4rem); line-height:1.06; font-weight:700; font-stretch:88%; letter-spacing:-.01em; text-wrap:balance }
 h2 { font-size:clamp(1.8rem,3.4vw,2.5rem); line-height:1.15; font-weight:600; font-stretch:90%; text-wrap:balance }
 h3 { font-size:1.25rem; line-height:1.3; font-weight:600 }
 a { color:var(--link); text-underline-offset:3px }
@@ -31,20 +31,35 @@ section > .wrap > p { max-width:62ch; color:var(--soft); margin-top:.9rem }
 .top nav a:hover { color:#fff }
 .brand { display:flex; align-items:center; gap:.7rem; margin-right:auto; font-size:1.2rem; font-weight:600; color:#fff !important }
 .brand img { width:34px; height:34px; border:1px solid #3a4c78; border-radius:8px }
-.hero { display:grid; grid-template-columns:1.05fr 1fr; gap:4rem; align-items:center; padding:4.5rem 0 6rem }
-.hero p { color:var(--deep-soft); font-size:1.2rem; margin:1.5rem 0 2.1rem; max-width:46ch }
-.btn { display:inline-block; padding:.75rem 1.4rem; border-radius:8px; font-size:1.08rem; font-weight:600; text-decoration:none; margin:0 .6rem .6rem 0 }
+.hero { display:grid; grid-template-columns:1fr 1.14fr; gap:3.5rem; align-items:center; padding:3rem 0 4.5rem }
+.hero h1 em { color:var(--accent); font-style:normal; white-space:nowrap }
+.hero p { color:var(--deep-soft); font-size:1.16rem; margin:1.25rem 0 1.6rem; max-width:44ch }
+.btn { display:inline-block; padding:.75rem 1.35rem; border-radius:8px; font-size:1.06rem; font-weight:600; text-decoration:none; margin:0 .55rem .6rem 0 }
 .btn.main { background:var(--accent); color:#14213d } .btn.main:hover { background:#ff9150 }
 .btn.alt { color:#fff; box-shadow:inset 0 0 0 1.5px #52659a } .btn.alt:hover { background:var(--deep-card) }
-.run { background:var(--deep-card); border-radius:14px; padding:1.5rem 1.6rem 1.6rem; font-size:1.02rem }
-.run .tag { display:inline-block; background:var(--accent); color:#14213d; font-weight:600; border-radius:5px; padding:.1rem .6rem; font-size:.95rem }
-.run blockquote { font-size:1.18rem; line-height:1.45; margin:1rem 0 1.2rem; color:#fff }
-.run ol { list-style:none; padding:0; border-top:1px solid #3a4c78 }
-.run li { display:grid; grid-template-columns:5.2rem 1fr; gap:.8rem; padding:.6rem 0; border-bottom:1px solid #3a4c78; color:var(--deep-soft) }
-.run li b { color:#fff; font-weight:600 }
-.run small { display:block; margin-top:1rem; color:var(--deep-soft); font-size:.95rem; line-height:1.45 }
-.who { display:grid; grid-template-columns:repeat(3,1fr); gap:1.1rem; margin-top:2.4rem }
-.who div { background:var(--card); border:1.5px solid var(--line); border-radius:12px; padding:1.2rem 1.4rem } .who p { color:var(--soft); margin-top:.3rem }
+.case { margin-top:1.65rem; padding-left:1rem; border-left:3px solid var(--accent) }
+.case blockquote { font-size:1.08rem; line-height:1.45; color:#fff; margin-bottom:.55rem }
+.case small { display:block; font-size:.94rem; line-height:1.55; color:var(--deep-soft) }
+.case a { color:#fff }
+.preview { display:flex; align-items:center; flex-wrap:wrap; background:var(--deep-card); border:1px solid #40527c; border-radius:14px; padding:.9rem; gap:.3rem; min-width:0 }
+.example-title { font-weight:600; margin-right:auto; padding-left:.2rem }
+.preview input, #copy-status { position:absolute; width:1px; height:1px; opacity:0 }
+.preview label { font-size:.91rem; font-weight:600; color:var(--deep-soft); padding:.3rem .7rem; border-radius:6px; cursor:pointer }
+.preview label:hover { background:#304675 }
+.preview input:checked + label { background:#fff; color:#14213d }
+.preview input:focus-visible + label { outline:3px solid var(--accent); outline-offset:3px }
+.preview a { display:none; width:100%; margin-top:.5rem }
+.preview img { display:block; width:100%; height:auto; border-radius:7px }
+#empty:checked ~ .blocked, #filled:checked ~ .saved { display:block }
+#develop { padding-top:4.25rem; padding-bottom:4rem }
+.examples { margin-top:2rem }
+.prompt { display:grid; grid-template-columns:1fr 2.45fr auto; gap:2.4rem; align-items:start; border-top:1px solid var(--line); padding:1.45rem 0 }
+.prompt h3 { margin-top:.12rem }
+.prompt p { font-size:1.06rem; line-height:1.55 }
+.prompt button { color:var(--ink); background:var(--card); padding:.5rem .85rem; border:1px solid var(--line); border-radius:7px; cursor:pointer; font:600 .94rem "Segoe UI",sans-serif; min-width:7.6rem }
+.prompt button:hover { border-color:var(--accent) }
+.examples + .example-source { max-width:none; font-size:1.02rem; margin-top:.3rem; padding-top:1.45rem; border-top:1px solid var(--line) }
+.workflow { padding-block:4.25rem }
 .gains { display:grid; grid-template-columns:repeat(3,1fr); gap:2.8rem 3rem; margin-top:3rem }
 .gains svg { width:52px; height:52px; margin-bottom:.9rem; display:block }
 .gains p { color:var(--soft); margin-top:.35rem; font-size:1.02rem }
@@ -63,9 +78,6 @@ section > .wrap > p { max-width:62ch; color:var(--soft); margin-top:.9rem }
 .client li { padding:.38rem 0; border-top:1px solid color-mix(in srgb,currentColor 18%,transparent) }
 .base { grid-column:1/-1; background:var(--deep); color:#fff; border-radius:12px; padding:1.3rem 1.5rem; display:flex; flex-wrap:wrap; gap:.2rem 2rem; justify-content:space-between; align-items:baseline }
 .base span { color:var(--deep-soft) }
-.shots { display:grid; grid-template-columns:1fr 1fr; gap:2rem; margin-top:2.6rem }
-figure img { width:100%; height:auto; display:block; border-radius:10px; border:1px solid var(--line) }
-figcaption { margin-top:.8rem; color:var(--soft); font-size:1rem }
 .code { position:relative; margin-top:1.3rem }
 pre { background:var(--deep); color:#eef2fa; border-radius:10px; padding:1.2rem 1.3rem; padding-right:6rem; font:15.5px/1.6 "Cascadia Mono",Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere }
 .code button { position:absolute; top:.75rem; right:.75rem; border:0; border-radius:6px; background:var(--deep-card); color:#fff; font:600 .95rem Bahnschrift,"Segoe UI",sans-serif; padding:.4rem .8rem; cursor:pointer }
@@ -78,71 +90,137 @@ th,td { text-align:left; padding:.7rem 0; border-bottom:1px solid var(--line); f
 .num { text-align:right; white-space:nowrap; font-size:1.2rem; font-weight:600; padding-left:1.2rem }
 .facts ul { padding-left:1.1rem; margin-top:1.4rem } .facts li { margin-bottom:.6rem } .facts li::marker { color:var(--accent) }
 footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-size:1rem } footer a { color:#fff } footer p + p { margin-top:.6rem }
-@media (max-width:860px) { .hero,.facts,.shots { grid-template-columns:minmax(0,1fr); gap:2.8rem } .who { grid-template-columns:minmax(0,1fr) } .hero { padding:2.5rem 0 4rem } .gains { grid-template-columns:1fr 1fr } section { padding:4rem 0 } .top nav a:not(.brand):not(.keep) { display:none } }
-@media (max-width:860px) { .devops { grid-template-columns:minmax(0,1fr); gap:1.6rem; padding-top:2.5rem; margin-top:2.5rem } }
-@media (max-width:600px) { .who,.gains,.stack { grid-template-columns:minmax(0,1fr) } .run li { grid-template-columns:1fr; gap:0 } pre { padding-top:3.4rem; padding-right:1.2rem } }
+@media (max-width:980px) {
+  .hero { gap:2rem; grid-template-columns:1fr 1.07fr }
+  .top nav { gap:1.1rem }
+  .top nav a[href="#facts"] { display:none }
+  .prompt { grid-template-columns:1fr 2.15fr auto; gap:1rem }
+}
+@media (max-width:860px) {
+  .hero,.facts,.devops { grid-template-columns:minmax(0,1fr); gap:2rem }
+  .hero { padding:2.5rem 0 3rem }
+  .hero p { max-width:56ch }
+  .gains { grid-template-columns:1fr 1fr; gap:2rem }
+  section, #develop, .workflow { padding:3.5rem 0 }
+  .top nav a:not(.brand):not(.keep) { display:none }
+  .devops { padding-top:2.5rem; margin-top:2.5rem }
+  .prompt { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.6rem 1rem }
+  .prompt p { grid-column:1/-1 }
+  .prompt button { grid-column:2; grid-row:1 }
+}
+@media (max-width:600px) {
+  .gains,.stack { grid-template-columns:minmax(0,1fr) }
+  .top nav { gap:.8rem }
+  .brand { gap:.45rem; font-size:1.05rem }
+  .brand img { width:28px; height:28px }
+  .hero { padding-top:1.6rem }
+  .hero p { font-size:1.06rem }
+  .btn { padding:.72rem .95rem; margin-right:.35rem; font-size:1rem }
+  .preview { padding:.7rem }
+  .example-title { width:100%; padding:0 0 .25rem .25rem }
+  .preview label { flex:1; text-align:center }
+  .prompt button { min-width:7rem; padding:.5rem .65rem }
+  .gains svg { height:42px; width:42px }
+  pre { padding-top:3.4rem; padding-right:1.2rem }
+}
+@media (max-width:380px) {
+  .top nav a[href="#install"] { display:none }
+  .hero h1 { font-size:2.1rem }
+  .btn { padding:.65rem .75rem; font-size:.95rem }
+  .prompt h3 { font-size:1.1rem }
+  .num { font-size:1.02rem; padding-left:.5rem }
+}
 @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto } }
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <nav aria-label="Main"><a class="brand" href="#"><img src="img/logo.svg" alt="">D365FO Cockpit</a><a href="#devops">Azure DevOps</a><a href="#how">How it works</a><a href="#facts">Times and requirements</a><a class="keep" href="#install">Install</a><a class="keep" href="https://github.com/DavideWasTaken/d365fo-cockpit">GitHub</a></nav>
+  <nav aria-label="Main">
+    <a class="brand" href="#"><img src="img/logo.svg" alt="">D365FO Cockpit</a>
+    <a href="#develop">Examples</a><a href="#workflow">Workflow</a><a href="#devops">Azure DevOps</a><a href="#facts">Requirements</a>
+    <a class="keep" href="#install">Install</a><a class="keep" href="https://github.com/DavideWasTaken/d365fo-cockpit">GitHub</a>
+  </nav>
   <div class="hero">
     <div>
-      <h1>All your Dynamics 365 F&amp;O clients on one PC. No VM.</h1>
-      <p>Name a client and say what you need, in Claude Code or Codex. The AI changes that client's X++, builds it, tests it in Dynamics on your PC, and asks you before anything is checked in.</p>
-      <a class="btn main" href="#install">Install it</a><a class="btn alt" href="https://github.com/DavideWasTaken/d365fo-cockpit">View on GitHub</a>
+      <h1>Build <em>custom X++</em> for Dynamics 365 F&amp;O</h1>
+      <p>Describe a feature to Claude Code or Codex. The assistant reads your client’s code, writes extensions and tests them on your Windows PC. No development VM required.</p>
+      <a class="btn main" href="#install">Install Cockpit</a><a class="btn alt" href="#develop">Try a prompt</a>
+      <div class="case">
+        <blockquote>“Add a Risk notes field, required for high-risk customers.”</blockquote>
+        <small>On DemoA, Claude Code added the field, the X++ check and two tests. <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/how-it-works.md#measured-results">All six tests passed.</a> A second conversation verified both outcomes in Chrome.</small>
+      </div>
     </div>
-    <div class="run">
-      <span class="tag">DemoA</span>
-      <blockquote>Add a Risk notes field, required for high-risk customers.</blockquote>
-      <ol>
-        <li><b>Code</b><span>Adds the field, the rule and two tests</span></li>
-        <li><b>Build</b><span>Compiles with Microsoft's own compiler</span></li>
-        <li><b>Tests</b><span>6 of 6 passed on the local database</span></li>
-        <li><b>Chrome</b><span>Saving without notes is blocked, with notes it works</span></li>
-      </ol>
-      <small>A real run on a fictitious client. The check-in always waits for your yes.</small>
+    <div class="preview" id="see" role="group" aria-labelledby="preview-title">
+      <span class="example-title" id="preview-title">DemoA · Customer form</span>
+      <input id="empty" type="radio" name="example" checked><label for="empty">Save blocked</label>
+      <input id="filled" type="radio" name="example"><label for="filled">Saved</label>
+      <a class="blocked" href="img/dynamics-blocked.png"><img src="img/dynamics-blocked.png" width="1030" height="786" alt="View full screenshot. Dynamics blocks the save for a high-risk customer because Risk notes is empty."></a>
+      <a class="saved" href="img/dynamics-saved.png"><img src="img/dynamics-saved.png" width="1030" height="786" alt="View full screenshot. Dynamics saved the same customer with Late payments in 2025 in Risk notes."></a>
     </div>
   </div>
 </div></header>
 
 <main>
-<section><div class="wrap">
-  <h2>What changes for you</h2>
-  <div class="who">
-    <div><h3>For clients</h3><p>No development environments to prepare, update or pay for.</p></div>
-    <div><h3>For consultants</h3><p>Ask what a feature does or where an error comes from. The answer comes from that client's real code, without waiting for a developer.</p></div>
-    <div><h3>For developers</h3><p>Everything on your own machine, and the AI sets it up with you.</p></div>
+<section id="develop"><div class="wrap">
+  <h2>Develop custom features</h2>
+  <p>Copy a request into Claude Code or Codex. Replace the example client and work item with your own.</p>
+  <div class="examples">
+    <div class="prompt">
+      <h3>Extend a standard form</h3>
+      <p>For Contoso, add a Delivery priority field to customers and sales orders. Show it on both forms. Default new orders to the customer’s priority and let the order taker override it.</p>
+      <button type="button" aria-label="Copy prompt, extend a standard form">Copy prompt</button>
+    </div>
+    <div class="prompt">
+      <h3>Enforce a business rule</h3>
+      <p>For Contoso, block purchase order confirmation if the total exceeds our approved amount. Add English and Italian messages. Test totals below, at and above the limit.</p>
+      <button type="button" aria-label="Copy prompt, enforce a business rule">Copy prompt</button>
+    </div>
+    <div class="prompt">
+      <h3>Build a custom module</h3>
+      <p>For Contoso, create a customer hold table, a maintenance form and a security privilege. Write a SysOperation batch job to release expired holds. Add a test for a hold with no end date.</p>
+      <button type="button" aria-label="Copy prompt, build a custom module">Copy prompt</button>
+    </div>
+    <div class="prompt">
+      <h3>Implement a work item</h3>
+      <p>For Contoso, read work item 1234 and implement its acceptance criteria in the existing model. Build it, run the tests and show me the diff and TFVC check-in preview. Wait for my approval.</p>
+      <button type="button" aria-label="Copy prompt, implement a work item">Copy prompt</button>
+    </div>
   </div>
+  <p class="example-source">Try the <a href="#see">Risk notes exercise</a> with the fictitious <a href="https://github.com/DavideWasTaken/d365fo-cockpit/tree/main/examples">DemoA starter</a>. It includes a <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/examples/DemoA/Metadata/DemoBase/DemoBase/AxClass/DemoBaseCustTable_Extension.xml">credit limit check in X++</a> and four tests. Ask the assistant to add the new field and rule.</p>
+</div></section>
+
+<section id="workflow" class="stackbg workflow"><div class="wrap">
+  <h2>From a request to a check-in</h2>
+  <p>Follow the change through the client’s model, a local build and a review of the exact files you’ll submit.</p>
   <div class="gains">
-    <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="6" y="9" width="40" height="27" rx="4"/><path class="i" d="M18 44h16M26 36v8"/><path class="i os" d="M19 22.500l5 5 9.500-10"/></svg><h3>No development VM</h3><p>Nothing to start, patch or wait for, and no Azure bill for it.</p></div>
-    <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="5" y="14" width="12" height="28" rx="3"/><rect class="o" x="20" y="8" width="12" height="34" rx="3"/><rect class="i" x="35" y="14" width="12" height="28" rx="3"/></svg><h3>Several clients at once</h3><p>Each client has its own version, source, build, database and web address. Use one conversation per client.</p></div>
-    <div><svg viewBox="0 0 52 52" aria-hidden="true"><circle class="i" cx="22" cy="22" r="14"/><path class="i" d="M32.500 32.500L45 45"/><path class="i os" d="M18 17l-5 5 5 5M26 17l5 5-5 5"/></svg><h3>It reads the real code</h3><p>Find callers in indexed packages using the compiler's references. Without the index, Cockpit searches by name and can miss some uses.</p></div>
-    <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="5" y="8" width="42" height="35" rx="4"/><path class="i" d="M5 17h42"/><circle class="o" cx="11.500" cy="12.500" r="2"/><path class="i os" d="M23 24l12 5-5 2.300-2.300 5z"/></svg><h3>Tried in Dynamics</h3><p>Cockpit builds affected packages, checks best practices and runs changed SysTest classes and approved regressions. Try changed forms in the browser on your PC.</p></div>
-    <div><svg viewBox="0 0 52 52" aria-hidden="true"><path class="i" d="M12 6h20l9 9v31H12z"/><path class="i" d="M32 6v9h9"/><path class="i os" d="M19 30l5 5 10-10.500"/></svg><h3>You decide the check-in</h3><p>Review the files, work item, changeset comment and proposed Discussion entry. Cockpit waits for your approval before sending.</p></div>
-    <div><svg viewBox="0 0 52 52" aria-hidden="true"><path class="i" d="M8 38h36M8 45h36"/><path class="i os" d="M26 31V8M17 17l9-9 9 9"/></svg><h3>See what an update breaks</h3><p>Try a new Dynamics version on a copy. Review errors and new warnings, fix custom code and flag third-party packages that need a vendor update.</p></div>
+    <div><svg viewBox="0 0 52 52" aria-hidden="true"><circle class="i" cx="22" cy="22" r="14"/><path class="i" d="M32.500 32.500L45 45"/><path class="i os" d="M18 17l-5 5 5 5M26 17l5 5-5 5"/></svg><h3>Read the model</h3><p>Find related objects and extensions in the client’s source. Check callers with compiler references and follow the model’s <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/how-it-works.md#object-names">naming conventions</a>.</p></div>
+    <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="6" y="9" width="40" height="27" rx="4"/><path class="i" d="M18 44h16M26 36v8"/><path class="i os" d="M19 22.500l5 5 9.500-10"/></svg><h3>Write X++ and metadata</h3><p>Create tables, EDTs, enums and classes. Extend forms, reuse labels and add logic through Chain of Command or event handlers. Microsoft source stays unchanged.</p></div>
+    <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="5" y="14" width="12" height="28" rx="3"/><rect class="o" x="20" y="8" width="12" height="34" rx="3"/><rect class="i" x="35" y="14" width="12" height="28" rx="3"/></svg><h3>Build and test</h3><p>Compile affected packages, check best practices, synchronize the database and run SysTest with synthetic data. The assistant investigates failures and repeats the checks.</p></div>
+    <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="5" y="8" width="42" height="35" rx="4"/><path class="i" d="M5 17h42"/><circle class="o" cx="11.500" cy="12.500" r="2"/><path class="i os" d="M23 24l12 5-5 2.300-2.300 5z"/></svg><h3>Verify the business rule</h3><p>Try both accepted and rejected inputs in the local Dynamics browser. Check batch scheduling and external integrations in the client’s test environment.</p></div>
+    <div><svg viewBox="0 0 52 52" aria-hidden="true"><path class="i" d="M12 6h20l9 9v31H12z"/><path class="i" d="M32 6v9h9"/><path class="i os" d="M19 30l5 5 10-10.500"/></svg><h3>Review the changes</h3><p>Inspect the diff and test results. On a connected branch, review the work item, changeset comment and proposed Discussion entry before approving the check-in.</p></div>
+    <div><svg viewBox="0 0 52 52" aria-hidden="true"><path class="i" d="M8 38h36M8 45h36"/><path class="i os" d="M26 31V8M17 17l9-9 9 9"/></svg><h3>Try the next release</h3><p>Build on a copy with the new Dynamics version. Fix custom code, compare warnings and identify packages that need an update from the vendor.</p></div>
   </div>
+</div></section>
+
+<section id="tasks"><div class="wrap">
+  <h2>Work on separate tasks for one client</h2>
+  <p>Start from a clean branch and <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/development.md#separate-tasks-on-the-same-branch">create a local copy for each work item</a>. Save a checkpoint, pick up where you left off and compare overlapping files. Bring the reviewed edits back to the primary copy and test them there before check-in.</p>
   <div class="devops" id="devops">
     <div>
-      <h2>Ask about Azure DevOps</h2>
-      <p>Review tasks, run queries and inspect changesets in chat. Cockpit verifies the account in each client's Azure CLI profile and renews the session silently when possible. <strong>The same permissions apply as in the portal.</strong></p>
+      <h2>Work with Azure DevOps</h2>
+      <p>Read the requirements, implement a work item and prepare the TFVC preview in one conversation. Cockpit verifies the account in each client's Azure CLI profile and renews the session silently when possible. <strong>The same permissions apply as in the portal.</strong></p>
       <p>Branches of the same client share a sign-in. Ordinary check-ins go to the configured primary branch. Secondary copies accept only TFVC merges. Detached task copies stay offline.</p>
       <p><a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/development.md">Investigate a bug</a> in an isolated task, record a failing test, inspect a condition and repeat the approved scenario after a fix. Resume from saved notes and compare current source with the last checkpoint.</p>
       <p>For a <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/how-it-works.md#check-in-and-discussion">gated check-in</a>, Cockpit tracks the validation build for your shelveset. After success, it verifies the final changeset, links it to the work item and posts the comment in Discussion.</p>
-      <a href="https://github.com/DavideWasTaken/d365fo-cockpit#ask-about-azure-devops">See how the examples work</a>
+      <a href="https://github.com/DavideWasTaken/d365fo-cockpit#ask-about-azure-devops">See Azure DevOps examples</a>
     </div>
     <dl>
-      <dt>“Which open work items are assigned to me?”</dt>
-      <dd>The built-in MCP tool lists up to 30, most recently updated first.</dd>
+      <dt>“Fix the validation error in work item 1234.”</dt>
+      <dd>Review the ticket and comments. For a custom defect, write a failing test, correct the X++ and repeat the same scenario.</dd>
       <dt>“Is this fix in UAT?”</dt>
       <dd>Trace linked files through a build and Classic release. The answer stays unknown without an independent observation of the installed version.</dd>
       <dt>“Why is this button hidden?”</dt>
       <dd>Inspect privileges, duties, roles and form logic. Compare observations from two local test users without changing their permissions.</dd>
-      <dt>“Run ‘Order review’ and show me what changed this week.”</dt>
-      <dd>With local PowerShell access, the assistant can run saved or custom queries through the Azure DevOps API.</dd>
-      <dt>“Did changeset 1234 fix the issue in task 567?”</dt>
-      <dd>Through the same API, the assistant can read comments, check links and compare TFVC file revisions.</dd>
       <dt>“Merge only changeset 1234 from DEV into UAT for task 567.”</dt>
       <dd>Inspect dependencies across selected revisions first. Choose Quick to skip local checks, Standard to rebuild affected packages and run automated checks, or Full to add a local UI test. You approve all files together before check-in.</dd>
     </dl>
@@ -150,7 +228,7 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
 </div></section>
 
 <section class="stackbg" id="how"><div class="wrap">
-  <h2>One copy of Dynamics, one environment per client</h2>
+  <h2>One Windows PC, separate client environments</h2>
   <p>Microsoft's files are stored once per version. Each client or branch has its own build and an initially empty test database. If a task works in DEV but fails in UAT, <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/how-it-works.md#compare-dev-and-uat">repeat it on both local copies</a> with the same test data.</p>
   <div class="stack">
     <div class="client"><h3>Client A</h3><ul><li>X++ source</li><li>Index for the AI</li><li>Local build</li><li>Database and web address</li></ul></div>
@@ -160,17 +238,8 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
   </div>
 </div></section>
 
-<section id="see"><div class="wrap">
-  <h2>Dynamics, running on the PC</h2>
-  <p>Here’s how the new rule works in Dynamics for DemoA, a fictitious client.</p>
-  <div class="shots">
-    <figure><img src="img/dynamics-blocked.png" width="1030" height="786" loading="lazy" alt="Customer form in Dynamics 365. A message says: Customer C-1001 is high risk: enter the risk notes. The new Risk notes field is empty."><figcaption>Without the notes, the new rule stops the save.</figcaption></figure>
-    <figure><img src="img/dynamics-saved.png" width="1030" height="786" loading="lazy" alt="The same customer form, saved with risk class High and the notes filled in."><figcaption>With the notes, the customer is saved.</figcaption></figure>
-  </div>
-</div></section>
-
-<section class="stackbg" id="install"><div class="wrap">
-  <h2>Install it by asking</h2>
+<section id="install"><div class="wrap">
+  <h2>Install D365FO Cockpit</h2>
   <div class="steps">
     <div><h3>In a terminal, add the plugin</h3><p>Claude Code:</p><div class="code"><pre>claude plugin install d365fo-cockpit --marketplace DavideWasTaken/d365fo-cockpit</pre><button type="button">Copy</button></div><p style="margin-top:1.2rem">Codex · After installation or an update, review the four Cockpit hooks in Settings or type /hooks in the CLI.</p><div class="code"><pre>codex plugin marketplace add DavideWasTaken/d365fo-cockpit
 codex plugin add d365fo-cockpit@d365fo-cockpit</pre><button type="button">Copy</button></div></div>
@@ -190,7 +259,7 @@ At the end, tell me what works, what is missing, and what to ask you next.</pre>
   </div>
 </div></section>
 
-<section id="facts"><div class="wrap facts">
+<section class="stackbg" id="facts"><div class="wrap facts">
   <div>
     <h2>Measured times</h2>
     <p style="margin-top:1.2rem">See <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/how-it-works.md#measured-results">how we measured these times</a>. In a separate <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/validation.md#incremental-build-comparison">three-package example</a>, Cockpit 1.7.0 skipped an independent package and cut the incremental build from 23.74 to 14.00 seconds.</p>
@@ -215,12 +284,28 @@ At the end, tell me what works, what is missing, and what to ask you next.</pre>
   <p>Open source, <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/LICENSE">MIT license</a>. The X++ tools come from <a href="https://github.com/dynamics365ninja/d365fo-mcp-server">d365fo-mcp-server</a>. Notes from <a href="https://github.com/celuxcwb/D365FinOps-DevOnDocker">D365FinOps-DevOnDocker</a> helped to run Dynamics outside a VM.</p>
   <p>Not affiliated with Microsoft. Dynamics 365 and Finance and Operations are Microsoft trademarks. No Microsoft files and no client code are in the repository.</p>
 </div></footer>
+<span id="copy-status" role="status"></span>
 <script>
-document.querySelectorAll('.code button').forEach(b => b.addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(b.previousElementSibling.textContent); b.textContent = 'Copied'; }
-  catch { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = 'Press Ctrl+C'; }
-  setTimeout(() => b.textContent = 'Copy', 2000);
-}));
+for (const button of document.querySelectorAll('.prompt button, .code button')) {
+  const original = button.textContent;
+  const source = button.previousElementSibling;
+  let reset;
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+      button.textContent = 'Copied';
+    } catch {
+      getSelection().selectAllChildren(source);
+      button.textContent = 'Ctrl+C';
+    }
+    document.getElementById('copy-status').textContent = button.textContent;
+    clearTimeout(reset);
+    reset = setTimeout(() => {
+      button.textContent = original;
+      document.getElementById('copy-status').textContent = '';
+    }, 2000);
+  });
+}
 </script>
 </body>
 </html>

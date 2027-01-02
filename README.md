@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/img/banner.png" alt="D365FO Cockpit: all your Dynamics 365 F&O clients on one PC, no development VM" width="100%"></p>
+<h1 align="center"><img src="docs/img/logo.svg" width="32" height="32" alt=""> D365FO Cockpit</h1>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-14213d" alt="MIT license"></a>
@@ -7,46 +7,62 @@
   <img src="https://img.shields.io/badge/Claude_Code_|_Codex-plugin-ff7a29" alt="Plugin for Claude Code and Codex">
 </p>
 
-<p align="center"><a href="https://davidewastaken.github.io/d365fo-cockpit/">Overview</a> · <a href="#ask-about-azure-devops">Azure DevOps</a> · <a href="#install-it">Install</a> · <a href="docs/how-it-works.md">How it works</a> · <a href="docs/setup.md">Setup by hand</a> · <a href="docs/roadmap.md">Roadmap</a></p>
+**Build and test custom X++ for Dynamics 365 Finance & Operations.** Describe a feature to Claude Code or Codex. The assistant reads your client’s code, writes X++ and metadata in the client’s model and tests the change on your Windows PC. You review the diff and approve the TFVC check-in. No development VM required.
 
-Name a client and say what you need, in Claude Code or Codex. The AI changes *that* client's X++, builds it, tests it in Dynamics on your PC, and asks you before anything is checked in.
+[See the demo](https://davidewastaken.github.io/d365fo-cockpit/#see) · [Try a prompt](#try-it-on-your-project) · [Install](#install-it) · [Upgrade](docs/setup.md#upgrade-an-existing-copy) · [How it works](docs/how-it-works.md) · [Roadmap](docs/roadmap.md)
 
-> For Contoso, block sales orders above the credit limit.
+## Develop custom features
 
-![Customer form in Dynamics 365 on the PC: the new rule stops the save because the new Risk notes field is empty](docs/img/dynamics-blocked.png)
+> For DemoA, add a Risk notes field to the customer form. Require it only for high-risk customers.
 
-*"Add a Risk notes field, required for high-risk customers", asked on a fictitious client and tried in Dynamics on the PC.*
+Starting from [DemoA](examples/README.md), a fictitious client, Claude Code added the field to the customer form, wrote the X++ validation and added two SysTest methods. **All six tests passed.** A second conversation checked both outcomes in Chrome on the same customer.
 
-## What you get
+| Empty notes · Save blocked | Notes entered · Customer saved |
+|:---:|:---:|
+| [![Dynamics shows a validation message for a high-risk customer with empty Risk notes](docs/img/dynamics-blocked.png)](docs/img/dynamics-blocked.png) | [![Dynamics shows the saved customer with Risk notes filled in](docs/img/dynamics-saved.png)](docs/img/dynamics-saved.png) |
 
-- **For clients:** no development environments to prepare, update or pay for.
-- **For consultants:** ask what a feature does or where an error comes from, in plain words. The answer comes from the real code of that client and version, without waiting for a developer.
-- **For developers:** everything on your own machine, and the AI sets it up with you.
+To repeat the [exercise](docs/how-it-works.md#measured-results), [set up DemoA](#install-it) and ask for the change above. The starter includes the [risk class field](examples/DemoA/Metadata/DemoBase/DemoBase/AxTableExtension/CustTable.DemoBase.xml), a [customer form extension](examples/DemoA/Metadata/DemoBase/DemoBase/AxFormExtension/CustTable.DemoBase.xml), a [credit limit check](examples/DemoA/Metadata/DemoBase/DemoBase/AxClass/DemoBaseCustTable_Extension.xml) and [four tests](examples/DemoA/Metadata/DemoExt/DemoExt/AxClass/DemoRiskServiceTest.xml). Adding Risk notes is the task.
 
-**New in 1.7.0** · [Work on several tasks](docs/development.md#separate-tasks-on-the-same-branch) in separate local copies, resume a saved task and [check merge dependencies](docs/merge-planning.md) before touching the receiving branch. See the [upgrade guide](docs/setup.md#upgrade-an-existing-copy) and [measured results](docs/validation.md#incremental-build-comparison).
+<a id="use-it"></a>
 
-- **No development VM.** Nothing to start, patch or wait for, and no Azure bill for it. A cloud-hosted development VM is [paid by whoever owns the Azure subscription](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview), and its disks [cost money even while it is off](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
-- **Several clients at the same time.** Each one has its own Dynamics version, source, build, database and web address. A conversation works on one client. This prevents mistakes, it is [not a security boundary](docs/roadmap.md#known-gaps).
-- **Works in DEV but fails in UAT?** Keep both branches on one PC, each with its own source, index, build and test database. [Repeat the same steps on both copies](docs/how-it-works.md#compare-dev-and-uat) to see where their behavior differs.
-- **One more client costs little.** Microsoft's code is installed and indexed once per version, then shared. A client adds about 4.5 GB, plus its own code.
-- **Find where an object is used.** The assistant reads Microsoft and client code. It uses compiler references for indexed packages. Without the index it searches by name, which [can miss callers](docs/roadmap.md#known-gaps).
-- **Check changes locally.** Cockpit [builds changed packages and their dependents](docs/how-it-works.md#the-agent-loop), checks best practices, synchronizes the database and runs changed SysTest classes plus [approved regressions](docs/development.md#approved-regressions). The assistant can also try changed forms in the browser.
-- **Choose which changesets to merge.** Pick a [mode for each merge](docs/roadmap.md#branch-merges). Ask for **Quick** to go straight to the preview without a local build or tests. **Standard** builds the receiving copy and runs automated checks. **Full** adds a local UI test.
-- **Approve the check-in.** Review the files, work item, changeset comment and proposed Discussion entry. If unrelated edits are pending, isolate the intended files and repeat the checks before submission. Failed tests stop the check-in unless you explicitly approve an exception.
-- **Follow a [gated check-in](docs/setup.md#gated-check-ins).** Cockpit matches the validation build to the submitted shelveset and waits for success. For both direct and gated check-ins, it verifies the final changeset, links it to the work item and [posts in Discussion](docs/how-it-works.md#check-in-and-discussion). Only Resolve changes the work item's state.
-- **Try a new Dynamics version.** Build a copy alongside the current version to find errors and new warnings. The assistant can help fix custom code. For third-party packages, ask the vendor for a compatible version.
+### Try it on your project
 
-## Work on a bug
+Replace Contoso and the work item number with your own. Describe what should happen and one case that should still work.
 
-> Open DemoA. Create independent copies for tasks 1234 and 1235. Show which files overlap and keep both tasks for review.
+| Task | Ask Claude Code or Codex |
+|---|---|
+| **Extend a standard form** | For Contoso, add a Delivery priority field to customers and sales orders. Show it on both forms. Default new orders to the customer’s priority and let the order taker override it. |
+| **Enforce a business rule** | For Contoso, block purchase order confirmation if the total exceeds our approved amount. Add English and Italian messages. Test totals below, at and above the limit. |
+| **Build a custom module** | For Contoso, create a customer hold table, a maintenance form and a security privilege. Write a SysOperation batch job to release expired holds. Add a test for a hold with no end date. |
+| **Implement a work item** | For Contoso, read work item 1234 and implement its acceptance criteria in the existing model. Build it, run the tests and show me the diff and TFVC check-in preview. Wait for my approval. |
 
-> Resume task 1234. Check whether the source or environment changed and explain which checks still apply.
+### From a requirement to a check-in
 
-Use `task_workspace` to create a detached copy. Save requirements, evidence and next steps with `task_session`. When you [resume a task](docs/development.md#save-and-resume), Cockpit compares the current files and environment with the saved checkpoint.
+1. **Find the right model.** The assistant checks existing extensions, callers and labels, then follows the model’s [naming conventions](docs/how-it-works.md#object-names). It reuses existing objects where possible.
+2. **Write the customization.** The assistant can create tables, extended data types (EDTs), enums and X++ classes. It extends tables and forms through metadata extensions and adds behavior with Chain of Command or event handlers. Microsoft source stays unchanged.
+3. **Build and test.** Cockpit [compiles affected packages](docs/development.md#build-and-test-a-change), checks best practices, synchronizes the local database and runs changed SysTest classes plus [approved regressions](docs/development.md#approved-regressions). The assistant investigates failures, fixes the code and repeats the checks.
+4. **Verify the behavior.** With [browser access](docs/setup.md#dynamics-in-the-browser), try the form with synthetic data. Verify batch scheduling, reports and external integrations in the client’s test environment.
+5. **Review the result.** On a connected primary copy, review the files, work item, changeset comment and proposed Discussion entry. Cockpit waits for your approval before submitting.
 
-The assistant can write a SysTest with synthetic data. After you approve the regression, `reproduce_bug` compares the failing case with the same test after a fix. For a closer look, `diagnose_xpp` can record whether a condition holds when a method starts on a detached task.
+<a id="work-on-a-bug"></a>
 
-For connected copies, inspect [merge dependencies](docs/merge-planning.md), [deployment evidence](docs/deployment.md) and work item details before changing anything. Compare [security metadata and local observations](docs/role-testing.md) without changing permissions. A task copy cannot submit changes. Review its diff and apply only the intended changes on a clean primary copy.
+## Investigate and fix bugs
+
+> For Contoso, a purchase order just above the approved amount still confirms. Reproduce the issue, find the cause and add a failing test. Fix the custom code only if the evidence points to it.
+
+Start with the [work item and comments](docs/development.md#review-the-request). Check configuration, permissions and [what reached UAT](docs/deployment.md) before editing. For an approved regression, `reproduce_bug` compares the failing method with the same test after a fix. On a detached task, `diagnose_xpp` can record whether a condition holds when a method starts.
+
+## Understand existing customizations
+
+> For Contoso, trace the sales order confirmation code. Show me which extensions check the credit limit and where they read it.
+
+The assistant searches the client’s models and Microsoft code for that Dynamics version. Compiler references identify callers in indexed packages. [Name searches can miss callers](docs/roadmap.md#known-gaps). For a hidden button, [compare security metadata and observed behavior](docs/role-testing.md) across roles.
+
+## Work on multiple tasks
+
+> Create separate copies of DemoA for tasks 1234 and 1235. Show which files overlap. Save a checkpoint for each task so I can resume tomorrow.
+
+Start from a clean parent so each task gets the same baseline. `task_workspace` creates [detached copies](docs/development.md#separate-tasks-on-the-same-branch) with independent source, indexes, build output and databases. Use `task_session` to [save and resume](docs/development.md#save-and-resume) a work item. Review the differences and [reapply the intended edits](docs/development.md#compare-and-hand-off) on a clean primary copy. Repeat the checks there before requesting a preview.
 
 ## Ask about Azure DevOps
 
@@ -62,15 +78,34 @@ Cockpit keeps a [separate Azure CLI profile for each client](docs/setup.md#manag
 
 These examples use fictitious names and IDs. Saved queries and arbitrary revision comparisons require access to Cockpit’s local PowerShell scripts and the API beyond the built-in MCP commands. Use `bug_evidence` to read a work item, comments and selected linked text files. Check-ins still require your approval.
 
+## Merge branches and try upgrades
+
+> For Contoso, check whether changeset 1234 depends on an earlier change before merging it from DEV to UAT. Show me the extra files each dependency would bring.
+
+- **Compare branches.** [Repeat the same steps in DEV and UAT](docs/how-it-works.md#compare-dev-and-uat) using separate source, indexes and test databases. Ordinary check-ins go to the primary branch. A [secondary copy](docs/setup.md#add-a-second-branch) accepts TFVC merges.
+- **Plan a merge.** [Inspect dependencies](docs/merge-planning.md), select the changesets and approve the merge. [Quick](docs/roadmap.md#branch-merges) skips local checks on explicit request. Standard builds and runs automated checks. Full adds a local UI test.
+- **Review a check-in.** If unrelated edits are pending, isolate the intended change and repeat the checks. Failed tests block submission unless you approve an exception. A merge includes all its pending files. For a [gated check-in](docs/setup.md#gated-check-ins), Cockpit tracks the exact shelveset. After a successful direct or gated check-in, it verifies the changeset, links it to the work item and [posts in Discussion](docs/how-it-works.md#check-in-and-discussion). Only Resolve changes the work item’s state.
+- **Try a Dynamics upgrade.** [Build a trial copy](docs/setup.md#update-a-client-to-a-new-dynamics-version), fix custom code and identify third-party packages that need a vendor update.
+
+## What you get
+
+- **For developers** · Write X++, extend forms and tables, run tests and review the exact files for check-in from one conversation.
+- **For consultants** · Trace a rule from a form to the code behind it and reproduce a reported issue with synthetic data.
+- **For teams working across clients** · Keep each client’s source, build, database and web address separate. Microsoft files are shared once per version. Use one conversation per client and follow the [isolation guidance](docs/roadmap.md#known-gaps).
+
+Local development avoids the cost of a [cloud-hosted development VM](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview). See [measured build times](docs/validation.md#incremental-build-comparison) and [disk use per client](docs/how-it-works.md#measured-results).
+
 ## Install it
 
-In a terminal:
+Run the command for your assistant in a terminal.
+
+**Claude Code**
 
 ```powershell
 claude plugin install d365fo-cockpit --marketplace DavideWasTaken/d365fo-cockpit
 ```
 
-For Codex:
+**Codex**
 
 ```powershell
 codex plugin marketplace add DavideWasTaken/d365fo-cockpit
@@ -97,29 +132,7 @@ Finish with the fictitious client DemoA: build it and run its tests.
 At the end, tell me what works, what is missing, and what to ask you next.
 ```
 
-What stays with you: downloading Microsoft's files from LCS, accepting licenses, confirming the Windows prompts and signing in. After that there is nothing to start by hand.
-
-## Use it
-
-Say it in your own words, in any conversation:
-
-> Check whether Contoso's local Dynamics packages match the last successful build of its development branch. Show me the date and how UAT compares.
-
-> For Contoso, saving a customer works in DEV but fails in UAT. Compare the validation code on both local branches and show me which changesets could explain the difference. Leave both branches unchanged.
-
-> For Contoso, we already tested changeset 1234. Use Quick to merge only that changeset from DEV into UAT for task 567. Show me the check-in preview.
-
-> On Contoso, what happens when a sales order is confirmed? Which part is custom?
-
-> On Contoso, users see "Enter the risk notes" when they save a customer. Where does it come from, and why?
-
-> Get the latest source of Contoso and tell me what changed.
-
-> Which package is compiling, and how many steps are left?
-
-> Try the next Dynamics release on a copy of Contoso and tell me what breaks.
-
-Use the primary working copy for everyday changes. Its configured TFVC branch remains the destination for ordinary check-ins even when you open another branch for diagnosis. On a [secondary copy](docs/setup.md#add-a-second-branch), Cockpit accepts only TFVC merges. You choose the changesets. All files in the resulting merge go together, and unrelated edits block the check-in. For two clients, open two conversations.
+You download the Microsoft files from LCS, accept licenses, approve Windows prompts and sign in. For manual steps, see the [setup guide](docs/setup.md).
 
 ## Requirements
 
@@ -151,7 +164,7 @@ flowchart LR
     ms --> B
 ```
 
-The test environment is not a second copy of Dynamics: it links the shared Microsoft programs to one client's build and database. The database starts empty, and the AI creates the data a test needs. That is how two clients can be tested at the same time. More, with the measured times: [docs/how-it-works.md](docs/how-it-works.md).
+The local runtime links shared Microsoft programs to each client’s own build and database. Each test creates its own synthetic data. See [how the environments work](docs/how-it-works.md).
 
 ## Client code and confidentiality
 

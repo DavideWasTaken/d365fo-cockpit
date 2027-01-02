@@ -31,6 +31,10 @@ class FakeBuild {
             var source = Path.Combine(Environment.GetEnvironmentVariable("D365_ROOT"), @"versions\10.0.1\runtime\StaticMetadata");
             if (Directory.Exists(source) && !File.Exists(Path.Combine(arg.Substring(prefix.Length), @"StaticMetadata\AxView.md")))
                 Environment.Exit(1);
+            var package = Path.GetFileNameWithoutExtension(args[0]);
+            var output = Path.Combine(arg.Substring(prefix.Length), package, "bin");
+            Directory.CreateDirectory(output);
+            File.WriteAllText(Path.Combine(output, "Dynamics.AX." + package + ".dll"), "fixture");
         }
     }
 }
@@ -54,6 +58,22 @@ class FakeBuild {
     }
     $unchanged = & powershell.exe -NoProfile -File "$scripts\build.ps1" -Client Example -Changed
     if ($LASTEXITCODE -or "$unchanged" -match '\[Package ' -or "$unchanged" -notmatch 'nothing changed') { throw "Unexpected rebuild. $unchanged" }
+
+    $receipt = Get-Content -Raw -LiteralPath "$client\build\validation.json" | ConvertFrom-Json
+    Remove-Item -LiteralPath "$client\out\Shop\bin\Dynamics.AX.Shop.dll"
+    . "$scripts\build-state.ps1"
+    try { Assert-CurrentBuild $client; throw 'Missing output treated as a successful build.' }
+    catch { if ($_.Exception.Message -notmatch 'green build') { throw } }
+    $repair = & powershell.exe -NoProfile -File "$scripts\build.ps1" -Client Example -Changed
+    if ($LASTEXITCODE -or "$repair" -notmatch '\[Package 1/1\] Compiling Shop') { throw "Missing output was not restored. $repair" }
+    if ((Assert-CurrentBuild $client).id -eq $receipt.id) { throw 'Output repair did not invalidate tests.' }
+    $sameTime = "$client\src\Metadata\Shop\Descriptor\Model.xml"
+    $time = [IO.File]::GetLastWriteTimeUtc($sameTime)
+    [IO.File]::WriteAllText($sameTime, ([IO.File]::ReadAllText($sameTime) -replace 'Shop', 'Test'))
+    [IO.File]::SetLastWriteTimeUtc($sameTime, $time)
+    $changed = & powershell.exe -NoProfile -File "$scripts\build.ps1" -Client Example -Changed
+    if ($LASTEXITCODE -or "$changed" -notmatch 'Compiling Shop' -or
+        [IO.File]::ReadAllText("$client\build\source\Shop\Descriptor\Model.xml") -notmatch 'Test') { throw "Same-time edit missed. $changed" }
 
     Set-Content -LiteralPath "$compiledMetadata\AxEnum.md" 'existing'
     Remove-Item -LiteralPath "$compiledMetadata\AxView.md"

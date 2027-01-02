@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { referenceState } from '../mcp/reference-state.mjs';
+import { sourceInputs, currentBuild, currentDatabase } from '../mcp/build-state.mjs';
 
 function fixture(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-reference-state-'));
@@ -25,13 +26,47 @@ function fixture(t) {
     write(path.join(dir, 'mcp', 'd365fo-mcp.json'), '{}');
     write(standard);
     for (const pkg of packages) {
+        write(path.join(dir, 'src', 'Metadata', pkg, 'Descriptor', pkg+'.xml'), '<Model />');
         write(path.join(dir, 'build', 'projects', pkg, 'good-build.txt'), pkg);
+        write(path.join(dir, 'out',pkg,'bin','Dynamics.AX.'+pkg+'.dll'));
         write(path.join(refs, pkg + '.txt'), pkg);
         write(path.join(refs, pkg + '.xref'));
     }
+    write(path.join(dir, 'build', 'validation.json'), JSON.stringify({
+        id: 'fixture', version: '10.0.1', packages, inputs: sourceInputs(path.join(dir, 'src', 'Metadata')),
+        fingerprints: Object.fromEntries(packages.map(p => [p, p])),
+    }));
     write(database);
     return { dir, standard, database, refs };
 }
+
+test('external changes with identical length and timestamp invalidate references and synchronization', t => {
+    const {dir} = fixture(t);
+    const file = path.join(dir,'src','Metadata','Shop','Descriptor','Shop.xml');
+    const stat = fs.statSync(file);
+    fs.mkdirSync(path.join(dir,'run'));
+    for (const name of ['database-ready','synchronized','runtime-build']) fs.writeFileSync(path.join(dir,'run',name), 'fixture');
+    assert.ok(currentDatabase(dir,currentBuild(dir)));
+    fs.writeFileSync(file, '<Other />');
+    fs.utimesSync(file,stat.atime,stat.mtime);
+    expectState(dir, 'build', 'build_and_test');
+    assert.equal(currentDatabase(dir,currentBuild(dir)),false);
+});
+
+test('a legacy stamp alone cannot certify untracked source', t => {
+    const {dir} = fixture(t);
+    fs.unlinkSync(path.join(dir, 'build', 'validation.json'));
+    expectState(dir, 'build', 'build_and_test');
+});
+
+test('a missing or empty DLL invalidates otherwise current references', t => {
+    const {dir} = fixture(t);
+    const file = path.join(dir,'out','Shop','bin','Dynamics.AX.Shop.dll');
+    fs.writeFileSync(file, '');
+    expectState(dir, 'build', 'build_and_test');
+    fs.unlinkSync(file);
+    expectState(dir, 'build', 'build_and_test');
+});
 
 function expectState(dir, state, advice) {
     const result = referenceState(dir);

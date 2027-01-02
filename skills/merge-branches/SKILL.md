@@ -7,6 +7,8 @@ description: Move X++ changes between the Azure DevOps branches of a Dynamics 36
 
 A merge runs on the receiving working copy, for example `Contoso-UAT` for `Contoso`. The user chooses the local checks for each merge before any build and approves the check-in separately.
 
+In Codex, apply, undo and check-in each require a separate reply. Show the proposed changes, impact and exact `APPROVE` phrase returned with that preview. Wait for the user to send the phrase in this conversation. Repeat the same operation only after approval. Include the check-in code only on the final send.
+
 For a comparison alone, follow the local branch comparison in `d365-setup`. A request to diagnose a difference or list candidates authorizes no merge or check-in. Only add a working copy when the user asks for it or confirms that they handle merges into that branch.
 
 ## 1. Open the receiving branch
@@ -20,6 +22,7 @@ To bring a hotfix back from UAT to development, open the development branch and 
 
 1. `merge` with `list`, and with `workItem` if the user named one. Show changeset, author, comment and work item.
 2. The user chooses the changesets. Never add one by yourself, not even one that looks needed: say why it looks needed and ask.
+3. Use `plan_merge` on the receiving copy with the complete selection and the same source branch. Inspect the pinned target and excluded candidates. Distinguish confirmed symbol dependencies, possible matches and unknowns. Explain additional files and repeat the plan if the user changes the selection. Get approval for the exact selection before apply, in every mode.
 
 ## 3. Merge
 
@@ -31,7 +34,7 @@ To bring a hotfix back from UAT to development, open the development branch and 
    - after the user's answer, edit the file here so it holds the final code, then `merge` with `resolved` and the file. Use `takeSource` only when the user wants the file of the other branch as it is, which drops what this branch had
    - never keep one side silently
 
-`undo` discards the merge and every other pending change of this branch: ask first.
+`undo` discards the merge after explicit approval. It refuses unrelated pending edits. Preserve those files and report them.
 
 ## 4. Choose the local checks once per merge
 
@@ -45,6 +48,8 @@ After reviewing dependencies and resolving conflicts, **before building**, ask o
 
 If conflicts required manual edits or a dependency is uncertain, explain the risk and recommend Standard. Prior testing elsewhere or a request to skip just the UI does not authorize skipping the build. Never switch to Quick to get past a failed check. Report failures, identify any missing changesets and ask before adding code or changesets. Do not carry a choice into another merge.
 
+For Standard and Full, report approved regressions separately from changed tests. Confirm that stale references are refreshed before relying on them. After interruption inspect `task_session` and pending conflicts. Never repeat apply to discover whether it succeeded.
+
 ## 5. Preview and check in
 
 Follow step 8 of `xpp-change` without `files`. Pass the selected `mergeMode` to `check_in` **both** for the preview and for the approved submission. Use the team's comment convention. Show the branch, work item, action, changeset comment, proposed Discussion entry, one line per file, resolved conflicts and changes left behind. Report the mode, actual results and every skipped check. Only mention earlier testing confirmed by the user.
@@ -52,3 +57,5 @@ Follow step 8 of `xpp-change` without `files`. Pass the selected `mergeMode` to 
 Obtain separate approval of the preview in every mode. A different mode requires a new preview and approval. Quick leaves local binaries, database and compiler references potentially stale. Report this when relevant. Do not rebuild as part of cleanup. Before later local testing or debugging, update the working copy, run `build_and_test` and refresh references if needed.
 
 If TFVC queues a gated shelveset, report validation as pending and call `progress` while Cockpit follows the matching build. Verify the final changeset on the receiving branch, work item link, Discussion entry and state. If the server refuses or the outcome is unclear, report the message and any unverified steps. Stop without resubmitting or bypassing a policy. Leave local pending changes for review. Deployment is separate. After a successful merge check-in, reopen the primary working copy for development.
+
+For an interrupted submission, use `resume_check_in` on that receiving copy. Report unresolved evidence instead of replaying writes. Use `trace_deployment` only for a separate deployment question.

@@ -4,7 +4,7 @@ The goal is a set of scripts that covers the daily work of a Dynamics 365 F&O de
 
 ## Features
 
-All features listed below have been tested on real client projects.
+Start with the workflows below or go directly to the [development guide](development.md) for examples. See [measurements and test results](validation.md) for the 1.7.0 release.
 
 | Feature | What it does |
 |---|---|
@@ -24,13 +24,27 @@ All features listed below have been tested on real client projects.
 | Several clients open in Chrome | One site, sign-in and database per client, at the same time |
 | [Dynamics version updates](#dynamics-version-updates) | A client's code on a new Microsoft version, first in a copy, then for good. The old version can be removed from one client or from all |
 
+## Development lifecycle
+
+| I want to | How Cockpit handles it |
+|---|---|
+| Work on two tasks for one client | [Create a copy per task](development.md). Compare overlaps and bring the reviewed changes back to the primary copy for a fresh build and check-in preview. |
+| Continue after restarting | [Resume a saved task](development.md#save-and-resume) and check what changed. Reconcile interrupted jobs before restarting them. |
+| Understand a rebuild | Inspect the changed, rebuilt and skipped packages, including transitive ISV dependencies. Each package has a reason and a duration. |
+| Keep a regression test | [Approve a synthetic test and its helpers](development.md#approved-regressions) for the current copy. Review them again after changes. |
+| Investigate a bug | [Read the work item](development.md#review-the-request), reproduce a failing SysTest and repeat it after a fix. A local probe can report a condition at method entry. |
+| Check a merge selection | [Compare proposed changesets](merge-planning.md) with the receiving branch and identify excluded prerequisites before applying anything. |
+| Recover a submission | [Check the original submission](development.md#recover-an-interrupted-operation) by its recorded identifiers without sending it again. |
+| Find out what reached UAT | [Trace a fix](deployment.md) through TFVC, the build and a Classic release. Confirm the running version independently. |
+| Explain a missing button | [Compare security metadata](role-testing.md) with observations from two configured local accounts. |
+
 ## How local tests run
 
 Microsoft's own `SyncEngine` and `SysTestConsole` programs run the Dynamics kernel inside their process. No IIS, no Docker and no Microsoft Entra app are involved.
 
 1. The build output of the client is linked into the client's `run\packages` folder, next to the shared programs.
 2. The database is updated: only the changed tables, views and entities, when that is enough.
-3. The SysTest classes that the change adds or edits run against that database. The ones already in the client's Azure DevOps are not run: they expect its data, and may call its external systems. A failure sends the change back to the code.
+3. Cockpit runs changed SysTest classes and any explicitly approved synthetic regressions. Unchanged client tests stay excluded by default. A failure sends the change back for investigation.
 
 Check batch jobs, reports and integrations in the client's test environment. You can try forms in the browser with Claude Code, Codex or by hand.
 
@@ -77,7 +91,7 @@ Knowing which version each environment runs, making the deployable package and a
 | Merges and hotfixes | Works today |
 | Dynamics version updates | The code is tried and fixed here. Applying the update is an administrator's task |
 | Deployable packages | Out of scope: Microsoft [recommends a build environment](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/create-apply-deployable-package) for production packages, so they come from the client's pipeline |
-| Performance traces | Later |
+| Performance traces | Use Microsoft's Trace Parser separately. Local probes record only a predicate |
 | Database refresh from production | Out of scope: client data stays in the client's environments |
 | Applying updates to production | Out of scope: an administrator's task |
 

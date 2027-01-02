@@ -4,7 +4,7 @@
 #   Third-party (ISV) packages: list them in -Packages too, and name them in -ReadOnly.
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Name,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9.]+$')][string]$Version,
+    [Parameter(Mandatory)][ValidatePattern('\A[0-9]+(\.[0-9]+)+\z')][string]$Version,
     [string[]]$Packages,   # custom packages, in dependency order
     [string[]]$ReadOnly,   # packages nobody may change here, such as third-party ones
     [ValidatePattern('^(https://(dev\.azure\.com/[^/\s]+|[^/\s]+\.visualstudio\.com)|http://localhost(:\d+)?(/[^/\s]+){1,2})/?$')][string]$Collection,   # Azure DevOps organization, or a test server on this PC

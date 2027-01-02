@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { currentBuild } from './build-state.mjs';
 
 function modified(file) {
     const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
@@ -23,13 +24,8 @@ export function referenceState(clientDir) {
 
         const build = { state: 'build', message: 'Run build_and_test for the pending or incomplete build before refreshing exact references.' };
         const dir = path.join(clientDir, 'build');
-        if (fs.existsSync(path.join(dir, 'needs-build'))) return build;
-        const stamps = new Map();
-        for (const pkg of packages) {
-            const stamp = read(path.join(dir, 'projects', pkg, 'good-build.txt'));
-            if (!stamp.trim()) return build;
-            stamps.set(pkg, stamp);
-        }
+        const receipt = currentBuild(clientDir);
+        if (!receipt) return build;
 
         const standard = modified(path.resolve(clientDir, '..', '..', 'versions', version, 'references.db'));
         if (standard === undefined) return { state: 'standard', message: `Run prepare_references for Dynamics ${version}, then refresh_references for this client.` };
@@ -37,7 +33,8 @@ export function referenceState(clientDir) {
         const database = modified(path.join(clientDir, 'mcp', 'data', 'references.db'));
         if (database === undefined || database < standard) return stale;
         const refs = path.join(dir, 'references');
-        for (const [pkg, stamp] of stamps) {
+        for (const pkg of packages) {
+            const stamp = receipt.fingerprints[pkg];
             // Stamps are saved before the final merge. An interrupted merge leaves an older database.
             const file = modified(path.join(refs, pkg + '.xref'));
             if (file === undefined || database < file || read(path.join(refs, pkg + '.txt')) !== stamp) return stale;

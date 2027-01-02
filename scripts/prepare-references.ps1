@@ -1,7 +1,7 @@
 # Prepares the exact "where is it used" data that find_references reads, with Microsoft's own compiler.
 #   .\prepare-references.ps1 -Version 10.0.45   the standard code, once per version. Long: it can be stopped and started again
 #   .\prepare-references.ps1 -Client Contoso    the client's packages, on top of the standard ones. Only what was built since
-param([Parameter(Mandatory, ParameterSetName = 'Version')][ValidatePattern('^[0-9.]+$')][string]$Version, [Parameter(Mandatory, ParameterSetName = 'Client')][string]$Client)
+param([Parameter(Mandatory, ParameterSetName = 'Version')][ValidatePattern('\A[0-9]+(\.[0-9]+)+\z')][string]$Version, [Parameter(Mandatory, ParameterSetName = 'Client')][ValidatePattern('\A[A-Za-z0-9_-]+\z')][string]$Client)
 $ErrorActionPreference = 'Stop'
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 if ($Client) {
@@ -18,6 +18,7 @@ $standard = "$versionDir\references.db"
 function Start-References([string]$Package, [string]$Source, [string[]]$References, [string]$Dir) {
     $work = "$Dir\work\$Package"
     New-Item -ItemType Directory -Force "$work\bin" | Out-Null
+    if ([IO.File]::Exists("$work\out.xref")) { Remove-Item -LiteralPath "$work\out.xref" }
     $options = @("-metadata=$Source", "-compilermetadata=$work", "-modelmodule=$Package", "-refpath=$compiler", "-output=$work\bin",
         "-log=$work\log.txt", '-xrefonly', "-xreffile=$work\out.xref") + @($References | ForEach-Object { "-referencefolder=$_" })
     $p = Start-Process "$compiler\xppc.exe" -ArgumentList ($options | ForEach-Object { "`"$_`"" }) -PassThru -WindowStyle Hidden -RedirectStandardOutput "$work\out.txt" -RedirectStandardError "$work\err.txt"
@@ -28,7 +29,7 @@ function Start-References([string]$Package, [string]$Source, [string[]]$Referenc
 
 function Save-References($Process) {
     $work = "$($Process.Dir)\work\$($Process.Package)"
-    if (-not (Test-Path "$work\out.xref") -or -not (Get-Item "$work\out.xref").Length) {
+    if ($Process.ExitCode -ne 0 -or -not (Test-Path "$work\out.xref") -or -not (Get-Item "$work\out.xref").Length) {
         throw "References of $($Process.Package) failed with exit code $($Process.ExitCode). Details in $work"
     }
     Move-Item "$work\out.xref" "$($Process.Dir)\$($Process.Package).xref" -Force
@@ -82,6 +83,8 @@ if (-not (Test-Path $standard)) {
     return
 }
 $start = Get-Date
+. "$PSScriptRoot\build-state.ps1"
+$receipt = Assert-CurrentBuild $clientDir
 $dir = "$clientDir\build\references"
 New-Item -ItemType Directory -Force $dir | Out-Null
 foreach ($p in $cfg.packages) {
@@ -94,5 +97,6 @@ foreach ($p in $cfg.packages) {
     [IO.File]::WriteAllText("$dir\$p.txt", $built)
 }
 Get-ChildItem "$dir\*.xref" | Where-Object { $cfg.packages -notcontains $_.BaseName } | Remove-Item
+if ((Assert-CurrentBuild $clientDir).id -ne $receipt.id) { throw 'Build changed while refreshing exact references.' }
 Build-Database "$clientDir\mcp\data\references.db" $dir $standard
 Write-Host "$Client : exact references ready in $([int]((Get-Date) - $start).TotalSeconds) s"

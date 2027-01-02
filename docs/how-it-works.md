@@ -16,7 +16,9 @@ For each package selected for the build, `prepare-runtime.ps1` reads the model d
 
 For database synchronization, `sync-database.ps1` runs the Microsoft engine in a temporary .NET Framework host. The engine and its worker threads use a decimal point in SQL even when Windows uses a decimal comma. The host reads the client's existing engine configuration and exits with the engine's result.
 
-Everything that belongs to a client stays in that client's folder.
+Each working copy keeps its source, build output, mutable index and task notes in its own folder. SQL Server hosts the test databases. Cockpit keeps [Azure DevOps profiles](setup.md#manage-the-azure-devops-connection) under `%LOCALAPPDATA%\D365FO-Cockpit\AzureDevOps` and coordinates sessions through locks in `tools\cockpit-locks` under the Cockpit root.
+
+For a work item, `task_workspace` can take a detached snapshot of a working copy. A task has its own client directory, mutable index, build output, local runtime, database identity and session records. MCP uses per-copy locks and separate limits on memory-intensive jobs. A second session can work on another task. See [parallel tasks and recovery](development.md).
 
 ## Compare DEV and UAT
 
@@ -28,7 +30,7 @@ Suppose you can save a high-risk customer with blank risk notes in DEV, but UAT 
 4. To reproduce the issue, create the same synthetic customer in both local databases. Match the company, user role, settings and feature flags. Each database starts from Microsoft's empty database. Downloading source brings over no business data.
 5. Repeat the save on each [local site](setup.md#dynamics-in-the-browser). If only one copy blocks the save, trace the condition that raises the message. If both behave alike, check the deployed versions, configuration, permissions and external dependencies. Switch back to the original branch when you finish.
 
-Cockpit supports this investigation through source, references, logs, tests and local forms. Its MCP tools do not expose interactive X++ breakpoints. On TFVC branches, preparation runs tests from the pending change by default. A clean branch can finish preparation without running a functional test.
+Cockpit supports investigation through source, references, logs, tests and local forms. A [diagnostic probe](development.md#diagnostic-evidence) records a restricted predicate during an approved test. Interactive X++ breakpoints remain in Visual Studio. A clean TFVC branch without approved regressions can finish preparation without running a functional test.
 
 ## Object names
 
@@ -56,7 +58,7 @@ The plugin has three parts, so a request in plain words becomes a checked change
 |---|---|
 | MCP server [`dynamics-365`](../mcp/server.mjs) | Sets up the PC and the clients, builds, tests, opens Dynamics, talks to Azure DevOps. Once a client is open, it adds the X++ tools of [d365fo-mcp-server](https://github.com/dynamics365ninja/d365fo-mcp-server) for that client only |
 | Skills [`xpp-change`](../skills/xpp-change/SKILL.md), [`merge-branches`](../skills/merge-branches/SKILL.md) and [`d365-setup`](../skills/d365-setup/SKILL.md) | The method, loaded when it is needed |
-| [Hooks](../hooks/guard.mjs) | Remind the assistant about unfinished builds and tests for ordinary edits. Guard Microsoft files, read-only packages and other clients against edits. Claude Code asks for approval before check-in. Codex requires a message from you after the preview. When you let Claude Code accept edits, that covers the source of the open client too |
+| [Hooks](../hooks/guard.mjs) | Flag unfinished builds and tests. Guard Microsoft files, read-only packages and other clients against edits. Claude Code asks for approval before check-in, merge apply or undo, regression enrollment, task removal and applying or removing a Dynamics trial. Codex requires the exact approval phrase in the session that received the preview. |
 
 The following diagram covers ordinary development. For a branch merge, [choose the checks before building](#merge-modes).
 
@@ -72,7 +74,7 @@ flowchart LR
     q -- "yes" --> k["Check-in"]
 ```
 
-The loop stops and asks a person after five failed builds or test runs, or when the same error survives two different fixes.
+The assistant stops after five failed builds, five failed test runs, three failures of the same browser check or two different fixes that leave the same error. It also asks for help when the fix requires a business decision or a change to a read-only package.
 
 ### Merge modes
 
@@ -86,7 +88,9 @@ The report identifies skipped checks. You still approve the preview, and Azure D
 
 ## Check-in and Discussion
 
-The preview shows the files, work item, state change, changeset comment, proposed Discussion entry and test status. It lists excluded files separately. The user approves the preview before Cockpit sends the change. The MCP accepts only the latest preview in that conversation. Switching merge modes requires a new preview and approval.
+The preview shows the files, work item, state change, changeset comment, proposed Discussion entry and test status. With unrelated pending files, the diff is for review only. Isolate the intended change and repeat the checks. A file selection cannot include a pending merge. The user approves the preview before Cockpit sends the change. Changing branches, merge modes, build identity or file contents requires fresh approval.
+
+The local submission journal is written before invoking TFVC. Use `resume_check_in` to verify a pending submission without repeating the request. When the original process received no trustworthy server identifier, manual verification is required. Recovery does not send comments, alter work items or issue another check-in.
 
 For a direct check-in, Cockpit verifies the new changeset on the server. For a [gated check-in](setup.md#gated-check-ins), it first matches the validation build to the shelveset and waits for success. In both cases, Cockpit links the confirmed changeset to the work item, comments on the link and posts in Discussion. The preview uses a placeholder for the changeset ID.
 
@@ -113,7 +117,7 @@ We measured these times across several Dynamics releases with [fictitious client
 | Local database | A copy of Microsoft's empty database, synchronized with the client's code in about 7 minutes, once per client. Two clients can be prepared at the same time |
 | X++ tests | SysTest classes run in about 25 seconds, including one that saves and reads a custom field. No browser, no sign-in |
 | Dynamics in the browser | On a fictitious client's customer form, the custom rule blocked the save. A standard message about `DunsNumberRecId` also appeared in that test. Its cause is unknown. The site started in about 20 seconds and used about 1.8 GB of memory. Tests and builds ran while it was open. |
-| Two clients in the browser | Both sites ran in Chrome with separate sign-ins, forms and data. Using one left the other connected. This test did not cover running two different Dynamics versions side by side in the browser. |
+| Two clients in the browser | Both sites ran in Chrome with separate sign-ins, forms and data. Using one left the other connected. |
 | New client from a conversation | A fictitious client from nothing to ready in 9 minutes: packages, build, database, tests, index |
 | A field, from sentence to browser | "Add a Risk notes field, required for high-risk customers", said from an unrelated folder. Claude Code added field, rule and two tests, and all 6 passed. In Chrome the save was blocked without notes and worked with them. The browser steps were driven from a second conversation |
 | Broken rule | A limit was changed on purpose: the right test failed, with file and line, and passed again after the fix |
@@ -136,6 +140,11 @@ C:\D365\                      change it with the D365_ROOT variable
   clients\<name>\
     client.json               version, packages, read-only packages, Azure DevOps branch
     naming.json               optional user choices for object names, by model
+    database.json             local SQL identity, owner and login SIDs
+    regressions.json          reviewed scenarios on this copy
+    sessions\                 local work notes, source digests and reproduction reports
+    last-job.json             last tracked job and process status
+    check-in-pending.json     outstanding TFVC verification, when present
     src\                      X++ source
     build\  out\              build output
     mcp\                      X++ index

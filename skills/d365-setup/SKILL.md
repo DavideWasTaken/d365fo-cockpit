@@ -14,6 +14,9 @@ The files of this plugin are in `${CLAUDE_PLUGIN_ROOT}`. If that is not a folder
 If the `dynamics-365` MCP tools are not available, Node.js is not installed yet. Run `${CLAUDE_PLUGIN_ROOT}/scripts/install-tools.ps1` with `powershell -NoProfile -ExecutionPolicy Bypass -File`: it installs Node.js (MIT) and [d365fo-mcp](https://github.com/dynamics365ninja/d365fo-mcp-server) (MIT) in `C:\D365\tools`, and nothing in Windows. Then ask the user to restart Claude Code or Codex.
 
 In Codex the checks around edits start only after the user approves them: ask the user to type `/hooks` once, and again after an update of the plugin.
+For task removal, open the parent first. In Codex show the exact removal scope and the displayed `APPROVE` phrase. Wait for that reply in the same conversation before repeating the request. Never invent or relay approval on the user's behalf.
+
+On upgrade, keep the old runtime and database readiness files intact. Verify outstanding submissions with `resume_check_in` before rebuilding. Use `prepare_client` for fresh build receipts and legacy database ownership checks. If the owner is unclear, stop that migration. Never copy a database identity file or remove readiness markers to work around an ownership failure.
 
 Then call `status`, fix one missing item, and call it again.
 
@@ -30,7 +33,7 @@ Then call `status`, fix one missing item, and call it again.
 | Exact references | `prepare_references`, once per version. It takes one to two hours in the background and 12 GB of free memory. If the client is about to move to another version, do it for that one. Work can start without it, but "where is it used" is then a search by name |
 | IIS Express, sign-in settings | See "Dynamics in the browser" below |
 
-To prove a new PC works, add the fictitious client DemoA: `add_client` with packages `DemoBase` and `DemoExt`, copy `${CLAUDE_PLUGIN_ROOT}/examples/DemoA/Metadata` into the client's `src\Metadata`, then `prepare_client`. It is proven when all its tests pass.
+To prove a new PC works, use `add_client` for the fictitious DemoA with packages `DemoBase` and `DemoExt`. Copy `${CLAUDE_PLUGIN_ROOT}/examples/DemoA/Metadata` into its `src\Metadata` and run `prepare_client`. This standalone copy has no changed-file baseline. Review the supplied fixture and run `build_and_test` with `tests: ["DemoRiskServiceTest"]`. Check that all four methods pass. For repeated runs, seek approval through `regression_tests`.
 
 ## 2. Dynamics in the browser
 
@@ -62,9 +65,17 @@ For diagnosis alone, leave source and data unchanged. Remember the starting bran
 
 Distinguish local evidence from what is deployed. If asked to reproduce the issue, match the version, settings, role and synthetic data on both copies. Databases start empty. A clean TFVC branch can finish preparation with no tests run.
 
+## Independent work items
+
+Use `task_workspace` on a parent copy with an explicit work item number. Explain that create snapshots the current source, including pending files. Inspect these before starting unrelated tasks. Each task has a new database, port and index after `prepare_client`. Verify the task with `open_client`. Keep agents in separate conversations. The workspace manager does not launch agents. Review approved regressions separately per copy.
+
+Use `task_session` to save requirements and remaining work without credentials or customer data. After interruption inspect status, processes, source and pending changes before acknowledging. Never repeat an uncertain submission. Reopen the parent before suspending or completing a task. Compare overlaps before transferring edits. Removal needs explicit confirmation, including specific consent to discard changes.
+
 ## 4. Update a client
 
 For version questions use `check_client_version`. Report the configured branch, successful build date and package differences. Keep evidence for other branches separate. If the build is old or the evidence incomplete, say so. A build does not establish what is deployed. Only switch versions at the user's request.
+
+For a work item on a target environment, use `trace_deployment`. Show the evidence for each link and the observation date. Keep UNKNOWN if a deployment, file match or actual version cannot be established. Never create an observation from a pipeline number.
 
 `get_latest` with `preview`, show it, then without it, then `prepare_client`. If conflicts are reported, show them and stop: the user resolves them.
 
@@ -75,8 +86,8 @@ Before a client is updated, try its code on the new version. Ask which version p
 1. `add_version`, if that version is not on this PC, and `prepare_references` for it.
 2. `try_version` with `try`. It makes a copy of the client on this PC and prepares it. Report what breaks: compiler errors, new best practice warnings, database errors. Report also what disappears without an error: compare the "marked as obsolete" warnings of `Dynamics.AX.<package>.xppc.log` in the two `build\projects` folders. When Microsoft retires a form, its menu items open the new one, without the client's extensions. The user decides whether to fix it now.
 3. `open_client` on the copy, and fix it with the `xpp-change` skill. Prefer code that builds on both versions. A third-party package that fails needs the vendor's version: tell the user which one.
-4. `try_version` with `apply` only when the user says that the client was updated. Tell them first that the local database starts empty again. Then `prepare_client`, and the check-in of the fixes as usual.
-5. `try_version` with `remove` deletes the copy and its local database. Ask first.
+4. Open the original copy before `try_version` with `apply`. Verify that the client was upgraded. Applying removes the verified local test database immediately. Confirm that any needed data was backed up and get approval for that reset before proceeding. In Codex show the exact approval phrase and wait for it. Then `prepare_client` and review any pending fixes as usual.
+5. To delete the trial and its test database, open the original copy and request separate approval for `try_version` with `remove`. In Codex show the new approval phrase. A Cockpit plugin update by itself never requires applying or removing a Dynamics trial.
 6. Offer `remove_version` for the old version: from one client, from all of them, or only Microsoft's files when no client uses it. Ask first.
 
 For several clients, do them one at a time: each one can break in its own way.

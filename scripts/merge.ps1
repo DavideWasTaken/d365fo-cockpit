@@ -36,15 +36,42 @@ function Get-Conflicts {
     if ($tfExit -ne 0) { $tfOutput | Where-Object { $_ -match '^(Metadata\\.+?): ' } | ForEach-Object { $Matches[1].Replace('\', '/') } }
 }
 
-function Undo-All {
-    # A new file stays on the disk after an undo, and would come back as an addition.
-    $new = @(Get-Changes | Where-Object { $_.chg -match '\b(Branch|Add)\b' } | ForEach-Object { $_.local } | Sort-Object Length -Descending)
-    Invoke-Tf (@('undo', '/recursive') + @($maps.Values)) -Allowed 0, 1
-    foreach ($path in $new) {
-        if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
-        elseif ((Test-Path -LiteralPath $path) -and -not (Get-ChildItem -LiteralPath $path -Force)) { Remove-Item -LiteralPath $path -Force }
+function Undo-Merge {
+    $pending = @(Get-Changes)
+    if (!$pending) { return }
+    $prefix = "$to/Metadata/"
+    foreach ($c in $pending) {
+        if ($c.chg -notmatch '\bMerge\b' -or !$c.item.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or
+            $c.item -match '(^|/)\.\.?(/|$)|[\\:*?;]') {
+            throw "$Client has pending changes outside the merge. Review them before undo."
+        }
     }
+    $new = @($pending | Where-Object { $_.chg -match '\b(Branch|Add)\b' } | ForEach-Object {
+        $relative = $_.item.Substring($prefix.Length).Replace('/', '\')
+        $path = "$clientDir\src\Metadata\$relative"
+        if ($_.local -ne $path) { throw 'Unexpected path for a merge addition. Undo stopped.' }
+        for ($entry = $path; $entry -ne $clientDir; $entry = Split-Path -Parent $entry) {
+            if ((Test-Path -LiteralPath $entry) -and ([IO.File]::GetAttributes($entry) -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Unexpected link in the merge path. Undo stopped.'
+            }
+        }
+        $path
+    } | Sort-Object Length -Descending)
+    Set-TfvcSourceDirty
+    Invoke-Tf (@('undo') + @($pending | ForEach-Object { $_.item })) -Allowed 0, 1
     if (Get-Changes) { throw "$Client : some changes could not be undone. See Pending Changes in Visual Studio." }
+    # TFVC can leave additions on disk. Keep them outside the workspace so they cannot be promoted again.
+    $kept = "$clientDir\build\undone\$([guid]::NewGuid())"
+    foreach ($path in $new) {
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            $target = $kept + $path.Substring("$clientDir\src\Metadata".Length)
+            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $target))
+            [IO.File]::Move($path, $target)
+            Write-Host "  Kept local addition at $target"
+        } elseif ((Test-Path -LiteralPath $path) -and !(Get-ChildItem -LiteralPath $path -Force)) {
+            [IO.Directory]::Delete($path)
+        }
+    }
 }
 
 Push-Location "$clientDir\src"
@@ -73,7 +100,7 @@ try {
 
     if ($Action -eq 'Undo') {
         if (-not (Get-Changes | Where-Object { $_.chg -match '\bMerge\b' })) { throw "$Client has no merge to undo." }
-        Undo-All
+        Undo-Merge
         Write-Host "$Client : merge undone, the source is as on the server"
         return
     }
@@ -83,11 +110,11 @@ try {
         foreach ($file in ConvertTo-BranchPath $Files) {
             $path = $file.Substring($to.Length + 1)
             if ($waiting -notcontains $path) { throw "$path has no conflict. In conflict: $($waiting -join ', ')" }
+            Set-TfvcSourceDirty
             Invoke-Tf @('resolve', "$clientDir\src\$($path.Replace('/', '\'))", "/auto:$(if ($TakeSource) { 'TakeTheirs' } else { 'KeepYours' })")
             Write-Host "  resolved, $(if ($TakeSource) { "as in $From" } else { 'as it is on this PC' }): $path"
         }
         $waiting = @(Get-Conflicts)
-        foreach ($f in 'needs-build', 'needs-test') { [IO.File]::WriteAllText("$clientDir\build\$f", '') }
         Write-Host "$Client : $(if ($waiting) { "still in conflict: $($waiting -join ', ')" } else { 'no conflicts left. Standard is recommended after conflict resolution.' })"
         return
     }
@@ -98,6 +125,7 @@ try {
     & "$PSScriptRoot\clean-source.ps1" -Client $Client
     $pending = @(Get-PendingChanges)
     if ($pending) { throw "$Client has pending changes. Check them in or undo them first, so the merge stays apart: $(@($pending | ForEach-Object { $_.item }) -join ', ')" }
+    Set-TfvcSourceDirty
     Invoke-Tf (@('get') + @($maps.Values) + '/recursive')   # a merge starts from the latest source
 
     $candidates = [ordered]@{}
@@ -145,11 +173,10 @@ try {
                 Invoke-Tf @('merge', "/version:C$($f.first)~C$($f.last)", "$From/$($f.path)", "$to/$($f.path)") -Allowed 0, 1
             }
         }
-    } catch { $why = $_; Undo-All; throw "$why Everything was undone." }
+    } catch { $why = $_; Undo-Merge; throw "$why The merge was undone." }
 
     $merged = @(Get-Changes)
     if (-not $merged) { Write-Host "$Client : these changesets bring nothing new to $to"; return }
-    foreach ($f in 'needs-build', 'needs-test') { [IO.File]::WriteAllText("$clientDir\build\$f", '') }
     $conflicts = @(Get-Conflicts)
     Write-Host "$Client : merged on this PC, nothing was sent. $From -> $to, changesets $($chosen -join ', ')"
     $merged | Where-Object { $_.type -ne 'Folder' -and $conflicts -notcontains $_.item.Substring($to.Length + 1) } | ForEach-Object { Write-Host "  $($_.chg)  $($_.item)" }

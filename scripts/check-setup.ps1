@@ -47,6 +47,7 @@ foreach ($v in $versions) {
     Show-Check 'exact references, for where-is-it-used' (Test-Path "$($v.FullName)\references.db") "prepare-references.ps1 -Version $($v.Name)" -Optional
 }
 $accessIssues = 0
+. "$PSScriptRoot\build-state.ps1"
 foreach ($file in Get-ChildItem "$root\clients\*\client.json" -ErrorAction SilentlyContinue) {
     $c = Get-Content $file -Raw | ConvertFrom-Json
     $d = $file.DirectoryName
@@ -62,8 +63,13 @@ foreach ($file in Get-ChildItem "$root\clients\*\client.json" -ErrorAction Silen
     }
     $fix = "prepare-client.ps1 -Client $($c.name)"
     Show-Check 'source' ($c.packages -and -not ($c.packages | Where-Object { -not (Test-Path "$d\src\Metadata\$_\Descriptor") })) "get-latest.ps1 and set-packages.ps1 -Client $($c.name)"
-    Show-Check 'build' ($c.packages -and (-not (Test-Path "$d\build\needs-build")) -and -not ($c.packages | Where-Object { -not (Test-Path "$d\build\projects\$_\good-build.txt") })) "build.ps1 -Client $($c.name) -Changed"
-    Show-Check 'database, for tests' (Test-Path "$d\run\database-ready") $fix
+    $receipt = try { Assert-CurrentBuild $d } catch { $null }
+    Show-Check 'build' ([bool]$receipt) "build.ps1 -Client $($c.name) -Changed"
+    $synced = $false
+    if ($receipt -and !(Test-Path -LiteralPath "$d\run\sync-incomplete")) {
+        try { Assert-CurrentDatabase $d $receipt; $synced = $true } catch { $synced = $false }
+    }
+    Show-Check 'database sync stamp (local files only)' $synced $fix
     Show-Check 'X++ index' ((Test-Path "$d\mcp\data\xpp-metadata.db") -and -not (Test-Path "$d\mcp\data\index-incomplete")) $fix
     if ((Test-Path "$root\versions\$($c.version)\references.db") -and (Test-Path "$root\tools\node24\node.exe")) {
         $reference = & "$root\tools\node24\node.exe" "$PSScriptRoot\..\mcp\reference-state.mjs" $d | ConvertFrom-Json

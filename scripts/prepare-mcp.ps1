@@ -1,11 +1,13 @@
 # Prepares the MCP index of a client: copies the standard index and adds the client's custom packages.
 # The standard index is built once per version, the first time it is needed.
 #   .\prepare-mcp.ps1 -Client Contoso
-param([Parameter(Mandatory)][string]$Client)
+param([Parameter(Mandatory)][ValidatePattern('\A[A-Za-z0-9_-]+\z')][string]$Client)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\working-copy.ps1"
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 $clientDir = "$root\clients\$Client"
 $cfg = Get-Content "$clientDir\client.json" -Raw | ConvertFrom-Json
+if ($cfg.version -notmatch '\A[0-9]+(\.[0-9]+)+\z') { throw 'Invalid Dynamics version.' }
 $versionDir = "$root\versions\$($cfg.version)"
 $standard = "$versionDir\PackagesLocalDirectory"
 $node = "$root\tools\node24\node.exe"
@@ -57,19 +59,19 @@ function Invoke-Index([string]$Dir) {
 
 $standardIndex = "$versionDir\mcp"
 if (-not (Test-Path "$standardIndex\complete")) {
-    Write-Host "Building the standard index for $($cfg.version). This can take a while."
-    Write-Config $standardIndex $standard 'standard'
-    Invoke-Index $standardIndex
-    New-Item -ItemType File "$standardIndex\complete" | Out-Null
+    $lock = Lock-CockpitResource "index-$($cfg.version)"
+    try {
+        if (-not (Test-Path "$standardIndex\complete")) {
+            Write-Host "Building the standard index for $($cfg.version). This can take a while."
+            Write-Config $standardIndex $standard 'standard'
+            Invoke-Index $standardIndex
+            New-Item -ItemType File "$standardIndex\complete" | Out-Null
+        }
+    } finally { $lock.Dispose() }
 }
 
 # One fixed port per client, assigned once.
-if (-not $cfg.PSObject.Properties['mcpPort']) {
-    $used = Get-ChildItem "$root\clients\*\client.json" | ForEach-Object { (Get-Content $_ -Raw | ConvertFrom-Json).mcpPort }
-    $port = 3001; while ($used -contains $port) { $port++ }
-    $cfg | Add-Member mcpPort $port
-    [IO.File]::WriteAllText("$clientDir\client.json", ($cfg | ConvertTo-Json))
-}
+if (!$cfg.mcpPort) { $cfg = Set-CockpitPort $clientDir }
 
 $writable = @($cfg.packages | Where-Object { $cfg.readOnly -notcontains $_ })
 if (-not $writable) { throw "Every package of $Client is read-only." }

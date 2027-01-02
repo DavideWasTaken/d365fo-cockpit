@@ -6,6 +6,7 @@ $dir = Join-Path ([IO.Path]::GetTempPath()) "cockpit-version-$([guid]::NewGuid()
 New-Item -ItemType Directory -Path $dir | Out-Null
 try {
     Copy-Item -LiteralPath $script -Destination $dir
+    Copy-Item -LiteralPath "$PSScriptRoot\..\scripts\build-branch.ps1" -Destination $dir
     $ids = 'Application1.DevALM.BuildXpp', 'Application2.DevALM.BuildXpp', 'ApplicationSuite.DevALM.BuildXpp',
            'Platform.DevALM.BuildXpp', 'Platform.CompilerPackage'
     foreach ($id in $ids) {

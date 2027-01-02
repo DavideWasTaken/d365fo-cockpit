@@ -23,18 +23,30 @@ Name a client and say what you need, in Claude Code or Codex. The AI changes *th
 - **For consultants:** ask what a feature does or where an error comes from, in plain words. The answer comes from the real code of that client and version, without waiting for a developer.
 - **For developers:** everything on your own machine, and the AI sets it up with you.
 
-All [features in the roadmap](docs/roadmap.md#features) have been tested on real client projects. Those merges included a local build. We tested the new [Quick mode offline](docs/how-it-works.md#measured-results).
+**New in 1.7.0** · [Work on several tasks](docs/development.md#separate-tasks-on-the-same-branch) in separate local copies, resume a saved task and [check merge dependencies](docs/merge-planning.md) before touching the receiving branch. See the [upgrade guide](docs/setup.md#upgrade-an-existing-copy) and [measured results](docs/validation.md#incremental-build-comparison).
 
 - **No development VM.** Nothing to start, patch or wait for, and no Azure bill for it. A cloud-hosted development VM is [paid by whoever owns the Azure subscription](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/deployment/cloud-deployment-overview), and its disks [cost money even while it is off](https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing).
 - **Several clients at the same time.** Each one has its own Dynamics version, source, build, database and web address. A conversation works on one client. This prevents mistakes, it is [not a security boundary](docs/roadmap.md#known-gaps).
 - **Works in DEV but fails in UAT?** Keep both branches on one PC, each with its own source, index, build and test database. [Repeat the same steps on both copies](docs/how-it-works.md#compare-dev-and-uat) to see where their behavior differs.
 - **One more client costs little.** Microsoft's code is installed and indexed once per version, then shared. A client adds about 4.5 GB, plus its own code.
 - **Find where an object is used.** The assistant reads Microsoft and client code. It uses compiler references for indexed packages. Without the index it searches by name, which [can miss callers](docs/roadmap.md#known-gaps).
-- **Check changes locally.** Cockpit [builds the code](docs/how-it-works.md#the-agent-loop), checks best practices, updates the database and runs the SysTest classes added or edited by the change. The assistant can also try changed forms in the browser.
+- **Check changes locally.** Cockpit [builds changed packages and their dependents](docs/how-it-works.md#the-agent-loop), checks best practices, synchronizes the database and runs changed SysTest classes plus [approved regressions](docs/development.md#approved-regressions). The assistant can also try changed forms in the browser.
 - **Choose which changesets to merge.** Pick a [mode for each merge](docs/roadmap.md#branch-merges). Ask for **Quick** to go straight to the preview without a local build or tests. **Standard** builds the receiving copy and runs automated checks. **Full** adds a local UI test.
-- **Approve the check-in.** Review the files, work item, changeset comment and proposed Discussion entry. Failed tests stop the check-in unless you explicitly approve an exception.
+- **Approve the check-in.** Review the files, work item, changeset comment and proposed Discussion entry. If unrelated edits are pending, isolate the intended files and repeat the checks before submission. Failed tests stop the check-in unless you explicitly approve an exception.
 - **Follow a [gated check-in](docs/setup.md#gated-check-ins).** Cockpit matches the validation build to the submitted shelveset and waits for success. For both direct and gated check-ins, it verifies the final changeset, links it to the work item and [posts in Discussion](docs/how-it-works.md#check-in-and-discussion). Only Resolve changes the work item's state.
 - **Try a new Dynamics version.** Build a copy alongside the current version to find errors and new warnings. The assistant can help fix custom code. For third-party packages, ask the vendor for a compatible version.
+
+## Work on a bug
+
+> Open DemoA. Create independent copies for tasks 1234 and 1235. Show which files overlap and keep both tasks for review.
+
+> Resume task 1234. Check whether the source or environment changed and explain which checks still apply.
+
+Use `task_workspace` to create a detached copy. Save requirements, evidence and next steps with `task_session`. When you [resume a task](docs/development.md#save-and-resume), Cockpit compares the current files and environment with the saved checkpoint.
+
+The assistant can write a SysTest with synthetic data. After you approve the regression, `reproduce_bug` compares the failing case with the same test after a fix. For a closer look, `diagnose_xpp` can record whether a condition holds when a method starts on a detached task.
+
+For connected copies, inspect [merge dependencies](docs/merge-planning.md), [deployment evidence](docs/deployment.md) and work item details before changing anything. Compare [security metadata and local observations](docs/role-testing.md) without changing permissions. A task copy cannot submit changes. Review its diff and apply only the intended changes on a clean primary copy.
 
 ## Ask about Azure DevOps
 
@@ -48,7 +60,7 @@ Cockpit keeps a [separate Azure CLI profile for each client](docs/setup.md#manag
 | “Run our saved query ‘Order review’. Which tasks changed this week?” | The assistant can use the Azure DevOps REST API to run a saved query or write a [WIQL query](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1). |
 | “Did changeset 1234 address the issue in task 567? Compare the code before and after.” | Through the API, the assistant can read the task and comments, check [TFVC changeset links](https://learn.microsoft.com/en-us/rest/api/azure/devops/tfvc/changesets/get?view=azure-devops-rest-7.1) and compare file revisions. |
 
-These examples use fictitious names and IDs. The last two require access to Cockpit’s local PowerShell scripts and the API beyond the built-in MCP commands. Check-ins still require your approval.
+These examples use fictitious names and IDs. Saved queries and arbitrary revision comparisons require access to Cockpit’s local PowerShell scripts and the API beyond the built-in MCP commands. Use `bug_evidence` to read a work item, comments and selected linked text files. Check-ins still require your approval.
 
 ## Install it
 
@@ -65,7 +77,7 @@ codex plugin marketplace add DavideWasTaken/d365fo-cockpit
 codex plugin add d365fo-cockpit@d365fo-cockpit
 ```
 
-In Codex, also type `/hooks` and approve the hooks of this plugin: they keep clients apart and send unfinished work back. Without them a check-in is refused.
+In Codex, review Cockpit’s four hooks in **Settings > Hooks** or with `/hooks` in the CLI. Trust each definition after reviewing it, including changes after an upgrade. These hooks guard direct edits and flag unfinished work. Check-in, merge apply or undo, regression enrollment, task removal and applying or removing a Dynamics trial require the exact `APPROVE` phrase shown with each preview. For existing installations see [upgrading safely](docs/setup.md#upgrade-an-existing-copy).
 
 Restart Claude Code or Codex, then paste this. It installs what is missing, asks before each step that needs you, and ends with a working fictitious client.
 

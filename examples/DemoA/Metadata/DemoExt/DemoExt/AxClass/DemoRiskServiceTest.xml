@@ -50,13 +50,9 @@ public class DemoRiskServiceTest extends SysTestCase
     [SysTestMethod]
     public void riskClassIsSavedOnCustomer()
     {
-        CustTable custTable;
+        CustTable custTable = DemoRiskFixture::createCustomer(DemoRiskClass::High);
 
-        custTable.AccountNum = 'DEMO-RISK';
-        custTable.DemoRiskClass = DemoRiskClass::High;
-        custTable.doInsert();
-
-        this.assertEquals(DemoRiskClass::High, CustTable::find('DEMO-RISK').DemoRiskClass);
+        this.assertEquals(DemoRiskClass::High, CustTable::find(custTable.AccountNum).DemoRiskClass);
     }
 
 ]]></Source>

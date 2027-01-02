@@ -25,7 +25,7 @@ if (-not $found.Count) { throw "$Client : no packages in $clientDir\src\Metadata
 $order = New-Object Collections.Generic.List[string]
 function Add-Package([string]$Name, [string[]]$Path) {
     if ($order.Contains($Name)) { return }
-    if ($Path -contains $Name) { throw "Packages need each other: $(($Path + $Name) -join ' > ')" }
+    if ($Path -contains $Name) { Write-Warning "Dependency cycle: $(($Path + $Name) -join ' > ')"; return }
     foreach ($n in $found[$Name].needs | Where-Object { $found.ContainsKey($_) }) { Add-Package $n ($Path + $Name) }
     $order.Add($Name)
 }
@@ -47,5 +47,6 @@ $chosen = @($order | Where-Object { $Packages -contains $_ })
 if (-not ($chosen | Where-Object { $ReadOnly -notcontains $_ })) { throw 'At least one package must be writable.' }
 $cfg | Add-Member packages $chosen -Force
 $cfg | Add-Member readOnly $ReadOnly -Force
+foreach ($flag in 'needs-build','needs-test') { [IO.File]::WriteAllText("$clientDir\build\$flag", '') }
 [IO.File]::WriteAllText("$clientDir\client.json", ($cfg | ConvertTo-Json))
 Write-Host "$Client : $($chosen -join ', ')$(if ($ReadOnly) { ". Read-only: $($ReadOnly -join ', ')" })"

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AxClass xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+	<Name>DemoRiskFixture</Name>
+	<SourceCode>
+		<Declaration><![CDATA[
+/// <summary>
+/// Creates fresh synthetic records for isolated risk tests.
+/// </summary>
+public final class DemoRiskFixture
+{
+}
+]]></Declaration>
+		<Methods>
+			<Method>
+				<Name>createCustomer</Name>
+				<Source><![CDATA[
+    /// <summary>
+    /// Inserts one test customer under a fresh account number.
+    /// </summary>
+    /// <param name = "_riskClass">Risk category under test.</param>
+    /// <returns>The inserted synthetic customer.</returns>
+    public static CustTable createCustomer(DemoRiskClass _riskClass)
+    {
+        CustTable customer;
+
+        customer.AccountNum = 'DEMO-' + subStr(strRem(guid2Str(newGuid()), '{}-'), 1, 12);
+        customer.DemoRiskClass = _riskClass;
+        customer.doInsert();
+
+        return customer;
+    }
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+</AxClass>

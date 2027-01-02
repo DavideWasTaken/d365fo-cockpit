@@ -2,6 +2,7 @@
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 $clientDir = "$root\clients\$Client"
 $cfg = Get-Content "$clientDir\client.json" -Raw | ConvertFrom-Json
+if ($cfg.taskOf) { throw 'A task workspace is a detached local copy. Use the original client for Azure DevOps.' }
 $workspace = "cockpit-$Client"
 $localCollection = $cfg.tfvc.collection -match '\Ahttp://localhost(:\d+)?(/[\w.-]+){1,2}/?\z'
 $http = $devOpsAccount = $null
@@ -25,6 +26,11 @@ function Connect-Tfvc {
     $script:maps = [ordered]@{
         "$($cfg.tfvc.branch)/Metadata" = "$clientDir\src\Metadata"
     }
+}
+
+# Set these before TF starts. A failed operation can still change part of the working copy.
+function Set-TfvcSourceDirty {
+    foreach ($marker in 'needs-build', 'needs-test') { [IO.File]::WriteAllText("$clientDir\build\$marker", '') }
 }
 
 # When no /collection is supplied TF selects the server from the local workspace.
@@ -152,21 +158,43 @@ function Connect-Api([int]$TimeoutSeconds = 100) {
     $http.Timeout = [TimeSpan]::FromSeconds($TimeoutSeconds)
 }
 
+# Limit optional evidence reads even when a server omits Content-Length.
+function Read-LimitedContent($Response, [int]$Limit) {
+    if ($Response.Content.Headers.ContentLength -gt $Limit -or !$Response.Content.LoadIntoBufferAsync($Limit).Wait(15000)) {
+        throw 'Evidence response too large or timed out.'
+    }
+}
+
 # Calls the REST API of the client's project, or of its whole organization. $Path starts after "_apis/".
-function Invoke-Api([string]$Path, [string]$Method = 'Get', $Body, [string]$ContentType = 'application/json', [switch]$Organization) {
+function Invoke-Api([string]$Path, [string]$Method = 'Get', $Body, [string]$ContentType = 'application/json', [switch]$Organization,
+    [switch]$ReleaseApi, [int]$MaxResponseBytes) {
     Connect-Api
     $project = if ($Organization) { '' } else { '/' + [Uri]::EscapeDataString($cfg.tfvc.branch.Split('/')[1]) }
-    $call = New-Object Net.Http.HttpRequestMessage((New-Object Net.Http.HttpMethod($Method.ToUpper())), "$($cfg.tfvc.collection)$project/_apis/$Path")
+    $collection = ([string]$cfg.tfvc.collection).TrimEnd('/')
+    if ($ReleaseApi) {
+        # Never follow a release URL from an artifact or a local observation with the authenticated HTTP client.
+        if ($Method -ne 'Get' -or $Body -or $Organization -or $Path -notmatch '\Arelease/(deployments|releases/[1-9]\d*)\?[\w.$=&-]+\z' -or
+            $collection -notmatch '\Ahttps://(?:dev\.azure\.com/([a-z0-9_-]+)|([a-z0-9-]+)\.visualstudio\.com)\z') {
+            throw 'Invalid release query or unsupported organization.'
+        }
+        $collection = "https://vsrm.dev.azure.com/$($Matches[1])$($Matches[2])"
+    }
+    $call = New-Object Net.Http.HttpRequestMessage((New-Object Net.Http.HttpMethod($Method.ToUpper())), "$collection$project/_apis/$Path")
     if ($Body) { $call.Content = New-Object Net.Http.StringContent((ConvertTo-Json -InputObject $Body -Depth 6), [Text.Encoding]::UTF8, $ContentType) }
-    try { $answer = $http.SendAsync($call).GetAwaiter().GetResult() } catch {
+    try {
+        $answer = if ($MaxResponseBytes) { $http.SendAsync($call, [Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult() }
+            else { $http.SendAsync($call).GetAwaiter().GetResult() }
+    } catch {
         $why = $_.Exception.GetBaseException()
         if ($why.GetType().Name -match 'Unauthorized') { throw "$Client is not signed in to Azure DevOps. Use sign-in.ps1 -Client $Client" }
         throw "Azure DevOps did not answer to $Method ${Path}: $($why.Message)"
     }
-    $status = [int]$answer.StatusCode
-    if ($status -in 401, 403) { throw "$Client : this account is not signed in, or may not do this ($Method $Path). Use sign-in.ps1 -Client $Client, or ask the client for the permission." }
-    if ($status -ge 300) { throw "Azure DevOps answered $status to $Method $Path" }
-    $text = $answer.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-    if ($answer.Content.Headers.ContentType.MediaType -ne 'application/json') { throw "$Client : Azure DevOps asked for a sign-in. Use sign-in.ps1 -Client $Client" }   # it answers with a web page
-    $text | ConvertFrom-Json
+    try {
+        $status = [int]$answer.StatusCode
+        if ($status -in 401, 403) { throw "$Client : this account is not signed in, or may not do this ($Method $Path). Use sign-in.ps1 -Client $Client, or ask the client for the permission." }
+        if ($status -ge 300) { throw "Azure DevOps answered $status to $Method $Path" }
+        if ($answer.Content.Headers.ContentType.MediaType -ne 'application/json') { throw "$Client : Azure DevOps asked for a sign-in. Use sign-in.ps1 -Client $Client" }
+        if ($MaxResponseBytes) { Read-LimitedContent $answer $MaxResponseBytes }
+        $answer.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+    } finally { $answer.Dispose(); $call.Dispose() }
 }

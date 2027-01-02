@@ -10,6 +10,7 @@ if ($cfg.version -isnot [string] -or $cfg.version -notmatch '^[0-9]+(\.[0-9]+)+$
 $runtime = "$root\versions\$($cfg.version)\runtime"
 $compiler = "$root\versions\$($cfg.version)\Microsoft.Dynamics.AX.Platform.CompilerPackage"
 . "$PSScriptRoot\binary-references.ps1"
+. "$PSScriptRoot\build-state.ps1"
 if (-not (Test-Path -LiteralPath "$runtime\bin\SyncEngine.exe")) { throw "Runtime not found in $runtime. Run extract_runtime.py first." }
 $source = "$clientDir\build\source"
 $packages = "$clientDir\run\packages"
@@ -20,6 +21,9 @@ function Assert-NoLink([string[]]$Paths) {
     }
 }
 Assert-NoLink "$clientDir\build", $source, "$clientDir\run", $packages, "$packages\bin"
+$stamp = "$clientDir\run\runtime-build"
+if ([IO.File]::Exists($stamp)) { Remove-Item -LiteralPath $stamp }
+$receipt = Assert-CurrentBuild $clientDir
 New-Item -ItemType Directory -Force $packages | Out-Null
 
 # Remove junctions one by one, never with a recursive delete.
@@ -67,15 +71,21 @@ while ($pending.Count) {
 foreach ($link in Get-ChildItem -LiteralPath $packages -Directory -Attributes ReparsePoint) {
     $name = $link.Name
     if ($link.LinkType -ne 'Junction' -or $name -notmatch $packageName -or $name -eq 'bin') { continue }
-    if (@($link.Target)[0] -eq "$source\$name" -and $links[$name] -ne "$source\$name") { [IO.Directory]::Delete($link.FullName) }
+    $target = @($link.Target)[0]
+    if ($target -in "$source\$name","$clientDir\out\$name" -and $links[$name] -ne $target) { [IO.Directory]::Delete($link.FullName) }
 }
 foreach ($name in $links.Keys) {
-    if (-not (Test-Path -LiteralPath "$packages\$name")) { New-Item -ItemType Junction -Path "$packages\$name" -Value $links[$name] | Out-Null }
+    $link = Get-Item -LiteralPath "$packages\$name" -ErrorAction SilentlyContinue
+    if (!$link) { New-Item -ItemType Junction -Path "$packages\$name" -Value $links[$name] | Out-Null }
+    elseif ($link.LinkType -ne 'Junction' -or @($link.Target)[0] -ne $links[$name]) { throw "Unexpected runtime package target: $name." }
 }
 $missing = $required.Keys | Where-Object {
-    $_ -match $packageName -and $_ -ne 'bin' -and -not (Test-Path -LiteralPath "$packages\$_")
+    $_ -match $packageName -and $_ -ne 'bin' -and (!$links.ContainsKey($_) -or ![IO.Directory]::Exists("$packages\$_"))
 } | Sort-Object
-if ($missing) { Write-Warning "Missing runtime packages for $Client ($($missing -join ', '))" }
+if ($missing) {
+    Write-Warning "Missing runtime packages for $Client ($($missing -join ', '))"
+    throw 'Runtime incomplete. Check the package selection, ISV binaries and installed runtime before synchronizing.'
+}
 
 # The programs read their settings from a file next to them, so "bin" is a folder of hard links with private .config files.
 Add-Type -Namespace Cockpit -Name Link -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool CreateHardLink(string link, string existing, IntPtr sa);'
@@ -88,4 +98,6 @@ foreach ($file in [IO.Directory]::EnumerateFiles("$runtime\bin", '*', 'AllDirect
     elseif (-not [Cockpit.Link]::CreateHardLink("\\?\$target", "\\?\$file", [IntPtr]::Zero)) { throw "Could not link $target" }
     $count++
 }
+if ((Assert-CurrentBuild $clientDir).id -ne $receipt.id) { throw 'Build changed during runtime preparation.' }
+[IO.File]::WriteAllText($stamp, $receipt.id)
 Write-Host "$Client : runtime ready, $($links.Count) packages, $count new files in bin"

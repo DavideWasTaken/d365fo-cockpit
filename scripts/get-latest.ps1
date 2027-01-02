@@ -42,7 +42,7 @@ try {
     if ($tfOutput -match '\S') { Write-Host "$Client : local state"; $tfOutput | ForEach-Object { Write-Host "  $_" } }
 
     $get = @('get') + $folders + '/recursive'
-    if ($Preview) { $get += '/preview' }
+    if ($Preview) { $get += '/preview' } else { Set-TfvcSourceDirty }
     Invoke-Tf $get -Allowed 0, 1
     $tfOutput | Select-Object -Last 15 | ForEach-Object { Write-Host "  $_" }
     if ($tfExit -eq 1) { Write-Host "$Client : completed with conflicts or warnings, see above."; exit 1 }

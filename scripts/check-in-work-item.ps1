@@ -1,12 +1,13 @@
 # Only use the server's final changeset, never the source version of a running build.
-function Get-VerifiedCheckIn([int]$Id, [string[]]$Paths, [string]$Comment, [bool]$Gated) {
+function Get-VerifiedCheckIn([int]$Id, [string[]]$Paths, [string]$Comment, [bool]$Gated, [string]$CommentHash) {
     $cs = Invoke-Api "tfvc/changesets/$($Id)?api-version=7.1"
     if ($cs.changesetId -ne $Id -or ($devOpsAccount -and $cs.author.id -ne $devOpsAccount)) {
         throw 'Unexpected changeset or author.'
     }
-    $expected = ($Comment -replace '\r\n?', "`n").TrimEnd()
+    if (!$CommentHash) { $CommentHash = Get-CheckInHash (($Comment -replace '\r\n?', "`n").TrimEnd()) }
     $actual = ($cs.comment -replace '\r\n?', "`n").TrimEnd()
-    if ($actual -cne $expected -and !($Gated -and $actual -ceq "$expected`n***NO_CI***")) {
+    if ((Get-CheckInHash $actual) -cne $CommentHash -and
+        !($Gated -and (Get-CheckInHash ($actual -creplace '\n\*\*\*NO_CI\*\*\*\z', '')) -ceq $CommentHash)) {
         throw "Changeset $Id has a different comment."
     }
     $skip = 0

@@ -3,7 +3,7 @@
 #   .\remove-version.ps1 -Version 10.0.45 -AllClients       the same for every client on it, then Microsoft's files
 #   .\remove-version.ps1 -Version 10.0.45                   Microsoft's files only. Refused while a client uses them
 param(
-    [Parameter(Mandatory)][ValidatePattern('^[0-9]+(\.[0-9]+)+$')][string]$Version,
+    [Parameter(Mandatory)][ValidatePattern('\A[0-9]+(\.[0-9]+)+\z')][string]$Version,
     [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client,
     [switch]$AllClients
 )
@@ -11,18 +11,25 @@ $ErrorActionPreference = 'Stop'
 $root = if ($env:D365_ROOT) { $env:D365_ROOT } else { 'C:\D365' }
 . "$PSScriptRoot\client-environment.ps1"
 . "$PSScriptRoot\local-database.ps1"
+. "$PSScriptRoot\working-copy.ps1"
 
+if ($Client -and $AllClients) { throw 'Specify either Client or AllClients.' }
+Assert-LocalPaths "$root\clients"
 $clients = @{}   # name -> version. Trial copies are clients too
 foreach ($d in Get-ChildItem "$root\clients" -Directory) {
+    Assert-LocalPaths $d.FullName, "$($d.FullName)\client.json"
     $clients[$d.Name] = if (Test-Path "$($d.FullName)\client.json") { (Get-Content "$($d.FullName)\client.json" -Raw | ConvertFrom-Json).version }
     if (-not $clients[$d.Name]) { throw "The version of $($d.Name) cannot be read. Nothing was deleted." }
 }
 if ($Client -and $clients[$Client] -ne $Version) { throw "$Client is not on Dynamics $Version. Nothing was deleted." }
 $onIt = @($clients.Keys | Where-Object { $clients[$_] -eq $Version } | Sort-Object)
 
-foreach ($name in $(if ($AllClients) { $onIt } elseif ($Client) { $Client })) {
-    Reset-Environment $name
+$targets = @(if ($AllClients) { $onIt } elseif ($Client) { $Client })
+foreach ($name in $targets) { Assert-CockpitIndexClosed "$root\clients\$name" }
+foreach ($name in $targets) {
+    & "$PSScriptRoot\start-dynamics.ps1" -Client $name -Stop
     Remove-ClientDatabase $name
+    Reset-Environment $name
     Write-Host "$name : Dynamics $Version removed, source kept"
 }
 if ($Client) { return }

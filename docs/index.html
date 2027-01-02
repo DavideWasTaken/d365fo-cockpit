@@ -119,7 +119,7 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
     <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="6" y="9" width="40" height="27" rx="4"/><path class="i" d="M18 44h16M26 36v8"/><path class="i os" d="M19 22.500l5 5 9.500-10"/></svg><h3>No development VM</h3><p>Nothing to start, patch or wait for, and no Azure bill for it.</p></div>
     <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="5" y="14" width="12" height="28" rx="3"/><rect class="o" x="20" y="8" width="12" height="34" rx="3"/><rect class="i" x="35" y="14" width="12" height="28" rx="3"/></svg><h3>Several clients at once</h3><p>Each client has its own version, source, build, database and web address. Use one conversation per client.</p></div>
     <div><svg viewBox="0 0 52 52" aria-hidden="true"><circle class="i" cx="22" cy="22" r="14"/><path class="i" d="M32.500 32.500L45 45"/><path class="i os" d="M18 17l-5 5 5 5M26 17l5 5-5 5"/></svg><h3>It reads the real code</h3><p>Find callers in indexed packages using the compiler's references. Without the index, Cockpit searches by name and can miss some uses.</p></div>
-    <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="5" y="8" width="42" height="35" rx="4"/><path class="i" d="M5 17h42"/><circle class="o" cx="11.500" cy="12.500" r="2"/><path class="i os" d="M23 24l12 5-5 2.300-2.300 5z"/></svg><h3>Tried in Dynamics</h3><p>Cockpit builds the code, checks best practices and runs the change's SysTest classes. Try changed forms in the browser on your PC.</p></div>
+    <div><svg viewBox="0 0 52 52" aria-hidden="true"><rect class="i" x="5" y="8" width="42" height="35" rx="4"/><path class="i" d="M5 17h42"/><circle class="o" cx="11.500" cy="12.500" r="2"/><path class="i os" d="M23 24l12 5-5 2.300-2.300 5z"/></svg><h3>Tried in Dynamics</h3><p>Cockpit builds affected packages, checks best practices and runs changed SysTest classes and approved regressions. Try changed forms in the browser on your PC.</p></div>
     <div><svg viewBox="0 0 52 52" aria-hidden="true"><path class="i" d="M12 6h20l9 9v31H12z"/><path class="i" d="M32 6v9h9"/><path class="i os" d="M19 30l5 5 10-10.500"/></svg><h3>You decide the check-in</h3><p>Review the files, work item, changeset comment and proposed Discussion entry. Cockpit waits for your approval before sending.</p></div>
     <div><svg viewBox="0 0 52 52" aria-hidden="true"><path class="i" d="M8 38h36M8 45h36"/><path class="i os" d="M26 31V8M17 17l9-9 9 9"/></svg><h3>See what an update breaks</h3><p>Try a new Dynamics version on a copy. Review errors and new warnings, fix custom code and flag third-party packages that need a vendor update.</p></div>
   </div>
@@ -127,19 +127,24 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
     <div>
       <h2>Ask about Azure DevOps</h2>
       <p>Review tasks, run queries and inspect changesets in chat. Cockpit verifies the account in each client's Azure CLI profile and renews the session silently when possible. <strong>The same permissions apply as in the portal.</strong></p>
-      <p>Branches of the same client share a sign-in. Ordinary check-ins go to the configured primary branch. Secondary copies accept only TFVC merges.</p>
+      <p>Branches of the same client share a sign-in. Ordinary check-ins go to the configured primary branch. Secondary copies accept only TFVC merges. Detached task copies stay offline.</p>
+      <p><a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/development.md">Investigate a bug</a> in an isolated task, record a failing test, inspect a condition and repeat the approved scenario after a fix. Resume from saved notes and compare current source with the last checkpoint.</p>
       <p>For a <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/how-it-works.md#check-in-and-discussion">gated check-in</a>, Cockpit tracks the validation build for your shelveset. After success, it verifies the final changeset, links it to the work item and posts the comment in Discussion.</p>
       <a href="https://github.com/DavideWasTaken/d365fo-cockpit#ask-about-azure-devops">See how the examples work</a>
     </div>
     <dl>
       <dt>“Which open work items are assigned to me?”</dt>
       <dd>The built-in MCP tool lists up to 30, most recently updated first.</dd>
+      <dt>“Is this fix in UAT?”</dt>
+      <dd>Trace linked files through a build and Classic release. The answer stays unknown without an independent observation of the installed version.</dd>
+      <dt>“Why is this button hidden?”</dt>
+      <dd>Inspect privileges, duties, roles and form logic. Compare observations from two local test users without changing their permissions.</dd>
       <dt>“Run ‘Order review’ and show me what changed this week.”</dt>
       <dd>With local PowerShell access, the assistant can run saved or custom queries through the Azure DevOps API.</dd>
       <dt>“Did changeset 1234 fix the issue in task 567?”</dt>
       <dd>Through the same API, the assistant can read comments, check links and compare TFVC file revisions.</dd>
       <dt>“Merge only changeset 1234 from DEV into UAT for task 567.”</dt>
-      <dd>Choose a mode for this merge. Ask for Quick to skip the local build and tests. Standard builds and runs automated checks. Full adds a local UI test. You approve all files together before check-in.</dd>
+      <dd>Inspect dependencies across selected revisions first. Choose Quick to skip local checks, Standard to rebuild affected packages and run automated checks, or Full to add a local UI test. You approve all files together before check-in.</dd>
     </dl>
   </div>
 </div></section>
@@ -167,7 +172,7 @@ footer { background:var(--deep); color:var(--deep-soft); padding:2.8rem 0; font-
 <section class="stackbg" id="install"><div class="wrap">
   <h2>Install it by asking</h2>
   <div class="steps">
-    <div><h3>In a terminal, add the plugin</h3><p>Claude Code:</p><div class="code"><pre>claude plugin install d365fo-cockpit --marketplace DavideWasTaken/d365fo-cockpit</pre><button type="button">Copy</button></div><p style="margin-top:1.2rem">Codex, then type /hooks in it and approve the hooks of this plugin:</p><div class="code"><pre>codex plugin marketplace add DavideWasTaken/d365fo-cockpit
+    <div><h3>In a terminal, add the plugin</h3><p>Claude Code:</p><div class="code"><pre>claude plugin install d365fo-cockpit --marketplace DavideWasTaken/d365fo-cockpit</pre><button type="button">Copy</button></div><p style="margin-top:1.2rem">Codex · After installation or an update, review the four Cockpit hooks in Settings or type /hooks in the CLI.</p><div class="code"><pre>codex plugin marketplace add DavideWasTaken/d365fo-cockpit
 codex plugin add d365fo-cockpit@d365fo-cockpit</pre><button type="button">Copy</button></div></div>
     <div><h3>Restart it and paste this</h3><p>It installs what is missing, asks before each step that needs you, and ends with a working fictitious client.</p><div class="code"><pre>Set up this PC with the d365-setup skill of D365FO Cockpit, so I can build
 and test Dynamics 365 F&amp;O customizations without a development VM.
@@ -188,7 +193,7 @@ At the end, tell me what works, what is missing, and what to ask you next.</pre>
 <section id="facts"><div class="wrap facts">
   <div>
     <h2>Measured times</h2>
-    <p style="margin-top:1.2rem">All <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/roadmap.md#features">features in the roadmap</a> have been tested on real client projects. Those merges included a local build. Our <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/how-it-works.md#measured-results">test results</a> also cover Quick mode in offline tests.</p>
+    <p style="margin-top:1.2rem">See <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/how-it-works.md#measured-results">how we measured these times</a>. In a separate <a href="https://github.com/DavideWasTaken/d365fo-cockpit/blob/main/docs/validation.md#incremental-build-comparison">three-package example</a>, Cockpit 1.7.0 skipped an independent package and cut the incremental build from 23.74 to 14.00 seconds.</p>
     <table>
       <tr><th scope="row">From a sentence to tested code, for a small rule</th><td class="num">2 min</td></tr>
       <tr><th scope="row">Build of a small package</th><td class="num">11 to 21 s</td></tr>

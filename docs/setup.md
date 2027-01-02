@@ -2,7 +2,22 @@
 
 The plugin does all this from a conversation: see the [README](../README.md#install-it). These are the same steps by hand.
 
-For check-ins through Codex, review the [plugin hooks](https://developers.openai.com/codex/hooks/) in Settings > Hooks or with `/hooks` in the CLI. Review them again if they change. After approval, open the receiving copy with `open_client` before requesting a preview. Confirm the preview in that conversation. The hook records the message time per working copy, so handle one check-in at a time on each copy.
+In Codex, open **Settings > Hooks** or use `/hooks` in the CLI. Review the four [Cockpit hooks](https://developers.openai.com/codex/hooks/#review-and-trust-hooks) after installation or an upgrade. Codex skips a changed hook until you trust its new definition. Check the source and command for each entry before trusting it.
+
+Open the receiving copy with `open_client` before requesting a preview. Check the exact request for check-in, merge apply or undo, task removal, regression enrollment and trial apply or removal. To proceed, reply in that conversation with only the displayed `APPROVE` phrase and its eight digits or letters. The assistant repeats the same request, including the check-in code when sending. A refusal, another session or a new server process cannot unlock it. If the hook cannot read the response, the operation stays blocked.
+
+### Upgrade an existing copy
+
+Installing Cockpit 1.7.0 leaves Dynamics source, configuration and databases in place. Finish running jobs before switching plugin versions. Use the same plugin version in every host working on a copy so that they share the same locks and ownership checks.
+
+In Codex, restart the app after the update. You can reopen an existing conversation for that client. Check that `task_workspace` and `task_session` are available, then call `open_client` for the intended copy. For a [saved task](development.md#save-and-resume), resume its checkpoint and compare the current files before editing. Request a fresh preview for any operation that requires approval.
+
+1. Finish or verify outstanding TFVC operations first. Back up any local test database you need to keep. Preserve `run\database-ready` and the existing runtime configuration.
+2. Run `prepare_client` on each working copy. A new complete build establishes source digests, output checks and a build ID. Legacy stamps alone no longer qualify. On a working database the first synchronization checks the previous name, runtime paths, unique client and login mapping before adopting it. A collision, foreign marker or ambiguous login stops migration. Have a database administrator establish ownership before proceeding. Never resolve a collision by deleting a database or copying an identity file.
+3. Keep `database.json` in its original client directory. New databases have independent UUID names. The SQL extended property and login SIDs must match. A moved or copied folder needs manual verification. Check `open_client` again after synchronization to refresh SQL access.
+4. See [development tasks](development.md) to create a detached workspace, review a regression for that copy and save progress. There is no new service to install.
+
+If synchronization stops, keep `database.json` and the runtime folder in place. A missing `database-ready` file cannot authorize database recreation. A verified database is reused. If the database was restored but its ownership marker was never written, stop for manual ownership verification. If a reviewed test uses local helpers, review the [dependency list](development.md#approved-regressions) and approve again when prompted.
 
 Run the commands in PowerShell, from the repository folder. At any point, `.\scripts\check-setup.ps1` lists what is ready and what is missing. Use `-LocalOnly` to skip Azure DevOps requests.
 
@@ -35,7 +50,7 @@ For exact "where is it used" results, build the compiler's cross-reference index
 .\scripts\prepare-references.ps1 -Version $version
 ```
 
-**3. Try it with a fictitious client.** [DemoA](../examples) needs no server.
+**3. Try it with a fictitious client.** [DemoA](../examples) runs locally without an Azure DevOps connection.
 
 ```powershell
 .\scripts\new-client.ps1 -Name DemoA -Version $version -Packages DemoBase,DemoExt
@@ -43,7 +58,15 @@ Copy-Item .\examples\DemoA\Metadata\* C:\D365\clients\DemoA\src\Metadata -Recurs
 .\scripts\prepare-client.ps1 -Client DemoA
 ```
 
-`prepare-client.ps1` builds the packages, creates the local database, runs the tests and prepares the X++ index. The first time for a client takes long, because Dynamics checks every table and view. After that, only what changed is updated: seconds for code, up to 3 minutes when a field is added to a central table such as customers.
+`prepare-client.ps1` builds the packages, creates and synchronizes the local database and prepares the X++ index. The first synchronization checks every table and view. Later runs can update just the affected objects.
+
+This standalone copy has no TFVC history or task baseline from which to select changed tests. Review the [DemoA fixture](../examples/DemoA/Metadata/DemoExt/DemoExt/AxClass/DemoRiskFixture.xml) and [test class](../examples/DemoA/Metadata/DemoExt/DemoExt/AxClass/DemoRiskServiceTest.xml), then run the class explicitly.
+
+```powershell
+.\scripts\run-tests.ps1 -Client DemoA -Tests DemoRiskServiceTest
+```
+
+Check that all four test methods pass. To include this class in future checks, [approve it as a regression](development.md#approved-regressions) on this copy.
 
 **4. Add a real client**, once it is authorized. Third-party packages are built too, but nobody can change them from here.
 
@@ -83,9 +106,9 @@ With the compiler index installed, `find_references` shows matching client refer
 
 ### After a code change
 
-Ordinary builds leave the cross-reference database in place. Cockpit compares each selected package’s last successful build with its reference files and checks whether the combined database includes the latest exports. The check covers changes recorded by Cockpit and completed builds. It does not scan source files for unbuilt edits made outside Cockpit.
+Ordinary builds leave the cross-reference database in place. Before reporting current results, Cockpit checks source content, selected packages, the Dynamics version, nonempty package DLLs, fingerprints, reference exports and the combined database. This includes external edits that preserve file size and modification time. Rebuild and prepare the runtime before sync when running the scripts by hand.
 
-If `find_references` warns that results are out of date, finish the build first if requested. Run `refresh_references` for the open client, wait for `progress` if needed and repeat the lookup. The compiler processes only packages whose build fingerprints changed or whose exports are missing. A package’s fingerprint includes earlier packages it may depend on. The tool then combines the client exports with the existing standard database. A second call skips the work if the database is current.
+If `find_references` warns that results are out of date, finish the build first if requested. Run `refresh_references` for the open client, wait for `progress` if needed and repeat the lookup. The compiler processes only packages whose fingerprints changed or whose exports are missing. Each fingerprint includes its reachable dependencies. Missing dependency information expands the comparison to all inputs. The tool combines client exports with the existing standard database.
 
 For best practice checks, the build copies missing static metadata from the matching Dynamics runtime into the client's build output. Runtime preparation also follows dependencies between binary packages. It reads `ModuleReferences` from the source descriptors and from `*_ModelInfo.md` files in the build copy. Keep binary-only packages out of the list of packages to compile.
 
@@ -131,7 +154,7 @@ Quick marks the local checks as skipped. You cannot combine it with `testsNotPas
 
 If TFVC submits a shelveset for validation, the check-in is pending. Cockpit matches the build to that shelveset and waits. Call `progress` while the job is running. After validation succeeds, Cockpit verifies the changeset on the receiving branch before updating the [work item and Discussion](how-it-works.md#check-in-and-discussion).
 
-If the result is unclear or a later step fails, do not resubmit. Check the build, final changeset, work item link, Discussion and state separately in Azure DevOps. Cockpit leaves any local pending changes in place for review.
+After interruption use `resume_check_in` on that copy, or `.\scripts\resume-check-in.ps1 -Client Contoso`. If no identifier can be verified, do not resubmit. Check the build, final changeset, work item link, Discussion and state separately in Azure DevOps. Preserve the journal until the outcome has been established. A confirmed manual resolution may require archiving `check-in-pending.json` outside the working copy. Cockpit leaves local pending changes in place for review.
 
 ## Dynamics in the browser
 
@@ -168,7 +191,7 @@ $copy = "Contoso-$($version.Replace('.', '-'))"
 .\scripts\prepare-client.ps1 -Client $copy
 ```
 
-Fix any build or test failures in the copy. When the client moves to the new release, apply the fixes and rebuild its local database from an empty copy.
+Fix any build or test failures in the trial. When the client moves to the new Dynamics release, open the original client, preserve any local test data you need and obtain approval. **Applying a Dynamics trial removes the original local test database at apply time.** Cockpit checks the owner, current version and presence of the target version's empty database backup. This backup contains no local test data. After applying, prepare the client again.
 
 ```powershell
 .\scripts\try-version.ps1 -Client Contoso -Version $version -Apply

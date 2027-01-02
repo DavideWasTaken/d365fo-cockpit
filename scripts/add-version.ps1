@@ -4,7 +4,7 @@
 # and the empty database. Microsoft publishes the empty database later than the rest: until then give the one of the version
 # before, and the first synchronization brings it to the new version.
 param(
-    [Parameter(Mandatory)][ValidatePattern('^[0-9.]+$')][string]$Version,
+    [Parameter(Mandatory)][ValidatePattern('\A[0-9]+(\.[0-9]+)+\z')][string]$Version,
     [Parameter(Mandatory)][string]$From,
     [switch]$NoRuntime   # skip the programs that run Dynamics: no local database, no tests, no web site, 12 GB less
 )

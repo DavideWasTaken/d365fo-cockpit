@@ -5,6 +5,7 @@
 function Remove-Generated([string]$Path) {
     if (-not [IO.Directory]::Exists($Path)) { return }
     $isLink = { param($d) ([IO.File]::GetAttributes($d) -band [IO.FileAttributes]::ReparsePoint) -ne 0 }
+    if (& $isLink $Path) { throw "$Path is a link. Nothing was deleted." }
     foreach ($folder in @([IO.Directory]::GetDirectories($Path))) {
         if (& $isLink $folder) { [IO.Directory]::Delete($folder); continue }
         foreach ($d in [IO.Directory]::GetDirectories($folder)) { if (& $isLink $d) { [IO.Directory]::Delete($d) } }

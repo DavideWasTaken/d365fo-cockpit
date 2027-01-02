@@ -14,7 +14,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "apply_patch|mcp__.*open_client",
+        "matcher": "apply_patch|mcp__.*(open_client|check_in|progress|merge|regression_tests|task_workspace|try_version)$",
         "hooks": [
           {
             "type": "command",

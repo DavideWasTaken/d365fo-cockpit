@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { sourceInputs } from '../mcp/build-state.mjs';
 
 const tools = path.join(process.env.D365_ROOT || 'C:\\D365', 'tools');
 const node = path.join(tools, 'node24', 'node.exe');
@@ -40,11 +43,11 @@ async function cockpit(t, clientName = 'fixture') {
         import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
         import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
         const server = new Server({name:'fixture', version:'1'}, {capabilities:{tools:{}}});
-        server.setRequestHandler(ListToolsRequestSchema, () => ({tools:['find_references','get_workspace_info','axdb_sql'].map(name => ({
+        server.setRequestHandler(ListToolsRequestSchema, () => ({tools:['find_references','get_workspace_info','axdb_sql','tfvc'].map(name => ({
             name, description: name === 'axdb_sql' ? 'Read-only live AxDB SQL on the dev VM.' : name, inputSchema:{type:'object'}
         }))}));
         server.setRequestHandler(CallToolRequestSchema, ({params}) => ({content:[{type:'text', text:
-            params.name === 'get_workspace_info' ? JSON.stringify({config:process.env.D365FO_CONFIG, pid:process.pid}) : '_Source: xref SQLite file (fixture)_'}]}));
+            params.name === 'get_workspace_info' ? JSON.stringify({config:process.env.D365FO_CONFIG, pid:process.pid,tfvc:process.env.D365FO_TFVC_ENABLED}) : '_Source: xref SQLite file (fixture)_'}]}));
         await server.connect(new StdioServerTransport());
     `);
     write('scripts/prepare-references.ps1', `
@@ -66,9 +69,12 @@ async function cockpit(t, clientName = 'fixture') {
         write(dir + 'src/Metadata/Shop/Descriptor/Shop.xml', '<AxModelInfo><Name>Shop</Name></AxModelInfo>');
         write(dir + 'mcp/data/xpp-metadata.db');
         write(dir + 'build/projects/Shop/good-build.txt', 'new');
+        write(dir + 'out/Shop/bin/Dynamics.AX.Shop.dll', 'fixture');
         write(dir + 'build/references/Shop.txt', 'old');
         write(dir + 'build/references/Shop.xref');
         write(dir + 'mcp/data/references.db');
+        write(dir + 'build/validation.json', JSON.stringify({id:'test-id',version:'10.0.1',packages:['Shop'],
+            inputs:sourceInputs(path.join(root,dir,'src/Metadata')),fingerprints:{Shop:'new'}}));
     }
     await client.connect(new StdioClientTransport({
         command: node, args: [path.join(root, 'mcp/server.mjs')], env: { D365_ROOT: root },
@@ -77,6 +83,70 @@ async function cockpit(t, clientName = 'fixture') {
     const text = result => result.content.map(c => c.text).join('\n');
     return { client, root, call, text, write };
 }
+
+test('both plugin manifests match the MCP release and only Cockpit can submit TFVC changes', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, client, text } = await cockpit(t);
+    for (const host of ['claude','codex']) {
+        const plugin = JSON.parse(fs.readFileSync(new URL('../.'+host+'-plugin/plugin.json',import.meta.url),'utf8'));
+        assert.equal(plugin.version,client.getServerVersion().version);
+        assert.equal(plugin.name,client.getServerVersion().name);
+    }
+    assert.ok(!(await client.listTools()).tools.some(tool => tool.name === 'tfvc'));
+    await call('open_client',{client:'Example'});
+    assert.equal(JSON.parse(text(await call('get_workspace_info'))).tfvc,'false');
+    const names = (await client.listTools()).tools.map(tool => tool.name);
+    assert.ok(names.includes('check_in'));
+    assert.ok(!names.includes('tfvc'));
+    assert.ok((await call('tfvc',{action:'status'})).isError);
+});
+
+test('opening a copy waits for a surviving worker after its MCP process exits', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, text, write } = await cockpit(t);
+    write('clients/Example/last-job.json', JSON.stringify({status:'running',pid:99999999,child:process.pid}));
+    const blocked = await call('open_client',{client:'Example'});
+    assert.ok(blocked.isError);
+    assert.match(text(blocked),/busy|running/i);
+});
+
+test('new lifecycle tools require an open copy, validate input, isolate notes and reject foreign SQL', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, text, write, client } = await cockpit(t);
+    const names = (await client.listTools()).tools.map(t => t.name);
+    for (const name of ['task_workspace','task_session','resume_check_in','regression_tests','trace_deployment',
+        'plan_merge','diagnose_xpp','reproduce_bug','role_diagnostics','bug_evidence']) assert.ok(names.includes(name),name);
+    assert.ok((await call('task_session',{action:'status'})).isError);
+    await call('open_client',{client:'Example'});
+    assert.ok((await call('axdb_sql',{action:'status'})).isError);
+    assert.ok((await call('task_session',{action:'save',workItem:-1})).isError);
+    assert.ok(!(await call('task_session',{action:'save',workItem:1,requirements:'Verify tax'})).isError);
+    assert.match(text(await call('task_session',{action:'resume',workItem:1})),/Verify tax/);
+    await call('open_client',{client:'Example-UAT'});
+    assert.ok((await call('task_session',{action:'resume',workItem:1})).isError);
+    write('scripts/resume-check-in.ps1','param($Client) Write-Host "only read $Client"');
+    assert.match(text(await call('resume_check_in')),/only read Example-UAT/);
+    assert.ok((await call('task_workspace',{client:'Other',action:'list'})).isError);
+});
+
+test('approved regressions run after synchronization and cannot escape their copy', async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, text, write } = await cockpit(t);
+    await call('open_client',{client:'Example'});
+    write('clients/Example/src/Metadata/Shop/Shop/AxClass/FakeTest.xml','<Declaration>class FakeTest extends SysTestCase</Declaration>[SysTestMethod]');
+    const request = {action:'approve',test:'FakeTest',package:'Shop',model:'Shop',objects:['Order'],workItem:1,
+        process:'Order',data:'Synthetic line',expected:'Rejected',approved:true};
+    assert.ok(!(await call('regression_tests',request)).isError);
+    const plan = await call('regression_tests',{action:'plan'});
+    assert.match(text(plan),/FakeTest/);
+    write('clients/Example/run/packages/placeholder');
+    for (const script of ['build','prepare-runtime','sync-database','run-tests']) {
+        write('scripts/'+script+'.ps1','param($Client,$Changed,$Tests,$Regression) Write-Host "'+script+' $Client $Tests $Regression"');
+    }
+    assert.match(text(await call('build_and_test')),/sync-database[\s\S]*run-tests Example FakeTest True/);
+    await call('open_client',{client:'Example-UAT'});
+    assert.ok((await call('regression_tests',{action:'run',tests:['FakeTest']})).isError);
+});
 
 test('ordinary check-ins stay on the main profile even after opening another branch', async t => {
     if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
@@ -193,7 +263,7 @@ test('only the most recent merge preview can be submitted, once', async t => {
 
 test('Codex still needs a new user reply after a Quick preview', async t => {
     if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
-    const { call, text, write } = await cockpit(t, 'codex-fixture');
+    const { call, text, write, root } = await cockpit(t, 'codex-fixture');
     write('scripts/check-in.ps1', `
         param($Client, $MergeMode, $Code, $WorkItem, $Action, $Comment, $TestsNotPassed)
         if ($Code) { Write-Host "Sent $MergeMode" }
@@ -203,13 +273,97 @@ test('Codex still needs a new user reply after a Quick preview', async t => {
     const args = { workItem: 1, action: 'associate', comment: 'Example', mergeMode: 'quick' };
     const note = 'clients/Example-UAT/build/user-message';
     write(note, '');
-    assert.match(text(await call('check_in', args)), /Preview quick/);
+    const preview = await call('check_in',args);
+    assert.match(text(preview), /Preview quick/);
     const send = () => call('check_in', { ...args, code: '1234ABCD' });
     const early = await send();
     assert.ok(early.isError);
     assert.match(text(early), /message of the user/);
     write(note, '');
+    assert.ok((await send()).isError, 'a shared timestamp must not authorize this preview');
+    const guard = (session_id,hook_event_name,tool_name,tool_input,tool_response,prompt) => execFileSync(
+        process.execPath,[fileURLToPath(new URL('../hooks/guard.mjs',import.meta.url))], {
+            env:{...process.env,D365_ROOT:root},input:JSON.stringify({session_id,hook_event_name,tool_name,tool_input,tool_response,prompt})});
+    for (const id of ['one','two']) guard(id,'PostToolUse','mcp__dynamics_365__open_client',{client:'Example-UAT'});
+    guard('one','PostToolUse','mcp__dynamics_365__check_in',args,preview);
+    guard('two','UserPromptSubmit');
+    assert.ok((await send()).isError, 'a reply in another session must not authorize this preview');
+    guard('one','UserPromptSubmit',undefined,undefined,undefined,'No');
+    assert.ok((await send()).isError, 'a refusal must never authorize the submission');
+    const fresh = await call('check_in',args);
+    guard('one','PostToolUse','mcp__dynamics_365__check_in',args,fresh);
+    guard('one','UserPromptSubmit',undefined,undefined,undefined,text(fresh).match(/APPROVE [a-f0-9]{8}/i)[0]);
     assert.match(text(await send()), /Sent quick/);
+});
+
+test('Dynamics trial apply needs a reply bound to the reviewed trial and parent before resetting SQL',async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, text, write, root } = await cockpit(t,'codex-fixture');
+    const parent = 'Example';
+    const trial = 'Example-10-0-9';
+    write('versions/10.0.9/example');
+    write('clients/'+trial+'/client.json',JSON.stringify({name:trial,trialOf:parent,branchOf:parent,version:'10.0.9'}));
+    const source = 'clients/'+trial+'/src/Metadata/Shop/Descriptor/Shop.xml';
+    write(source,'first');
+    write('scripts/try-version.ps1','param($Client,$Version,[switch]$Apply,[switch]$Remove) Write-Host "trial invoked"');
+    await call('open_client',{client:parent});
+    const guard = body => execFileSync(process.execPath,[fileURLToPath(new URL('../hooks/guard.mjs',import.meta.url))], {
+        env:{...process.env,D365_ROOT:root},input:JSON.stringify({session_id:'upgrade',...body})});
+    guard({hook_event_name:'PostToolUse',tool_name:'mcp__dynamics_365__open_client',tool_input:{client:parent}});
+    const args = {client:parent,version:'10.0.9',action:'apply'};
+    const apply = () => call('try_version',args);
+    for (const edit of [source,'clients/Example/src/Metadata/Shop/Descriptor/Shop.xml',null]) {
+        const preview = await apply();
+        assert.match(text(preview),/remove the local test database/i);
+        assert.doesNotMatch(text(preview),/trial invoked/);
+        guard({hook_event_name:'PostToolUse',tool_name:'mcp__dynamics_365__try_version',tool_input:args,tool_response:preview});
+        guard({hook_event_name:'UserPromptSubmit',prompt:text(preview).match(/APPROVE [a-f0-9]{8}/i)[0]});
+        if (edit) write(edit,'second');
+    }
+    assert.match(text(await apply()),/trial invoked/);
+    assert.match(text(await call('try_version',{...args,action:'remove'})),/APPROVE /);
+});
+
+test('Codex enrollment requires a fresh affirmative reply to this exact revision and request',async t => {
+    if (!installed) return t.skip('Requires the installed Node 24 and MCP SDK');
+    const { call, text, write, root } = await cockpit(t,'codex-fixture');
+    await call('open_client',{client:'Example'});
+    const file = 'clients/Example/src/Metadata/Shop/Shop/AxClass/FakeTest.xml';
+    const code = '<Declaration>class FakeTest extends SysTestCase</Declaration>[SysTestMethod]';
+    write(file,code);
+    const request = {action:'approve',test:'FakeTest',package:'Shop',model:'Shop',objects:['Order'],workItem:1,
+        process:'Order',data:'Synthetic line',expected:'Rejected',approved:true};
+    const enroll = () => call('regression_tests',request);
+    const guard = body => execFileSync(process.execPath,[fileURLToPath(new URL('../hooks/guard.mjs',import.meta.url))], {
+        env:{...process.env,D365_ROOT:root},input:JSON.stringify({session_id:'enroll',...body})});
+    guard({hook_event_name:'PostToolUse',tool_name:'mcp__dynamics_365__open_client',tool_input:{client:'Example'}});
+    function approve(result) {
+        guard({hook_event_name:'PostToolUse',tool_name:'mcp__dynamics_365__regression_tests',tool_input:request,tool_response:result});
+        guard({hook_event_name:'UserPromptSubmit',prompt:text(result).match(/APPROVE [a-f0-9]{8}/i)[0]});
+    }
+    const pending = text(await enroll());
+    assert.match(pending, /APPROVE /);
+    assert.match(pending, /Production targets.*Order/);
+    assert.equal(text(await call('regression_tests',{action:'list'})),'[]');
+    approve(await enroll());
+    write(file,code+' ');
+    const fresh = await enroll();
+    assert.equal(text(await call('regression_tests',{action:'list'})),'[]');
+    approve(fresh);
+    assert.match(text(await enroll()), /digest/);
+    assert.match(text(await enroll()), /APPROVE /);
+    assert.match(text(await call('merge',{action:'apply',changesets:[10]})),/APPROVE /);
+    assert.match(text(await call('merge',{action:'undo'})),/APPROVE /);
+    const task = 'clients/Example-task-9/';
+    write(task+'client.json',JSON.stringify({name:'Example-task-9',taskOf:'Example',branchOf:'Example',task:9}));
+    write(task+'src/Metadata/Shop/Descriptor/Shop.xml','fixture');
+    const remove = {client:'Example',action:'remove',task:9,discardChanges:true,approved:true};
+    const result = await call('task_workspace',remove);
+    assert.match(text(result),/discard changed source/);
+    guard({hook_event_name:'PostToolUse',tool_name:'mcp__dynamics_365__task_workspace',tool_input:remove,tool_response:result});
+    guard({hook_event_name:'UserPromptSubmit',prompt:text(result).match(/APPROVE [a-f0-9]{8}/i)[0]});
+    write(task+'src/Metadata/Shop/Descriptor/Shop.xml','new content');
+    assert.match(text(await call('task_workspace',remove)),/APPROVE /);
 });
 
 test('SQL tool identifies the local test database before and after branch selection', async t => {

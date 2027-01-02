@@ -9,9 +9,11 @@ $client = "$fixture\clients\Example"
 $source = "$client\build\source"
 $packages = "$client\run\packages"
 
-function Invoke-Preparation {
-    & powershell.exe -NoProfile -NonInteractive -File $prepare -Client Example
-    if ($LASTEXITCODE) { throw 'Runtime preparation failed.' }
+function Invoke-Preparation([switch]$Incomplete) {
+    $ErrorActionPreference = 'Continue'
+    $report = & powershell.exe -NoProfile -NonInteractive -File $prepare -Client Example 2>&1
+    if (($LASTEXITCODE -ne 0) -ne $Incomplete.IsPresent) { throw "Unexpected runtime status. $report" }
+    $report
 }
 
 function Assert-Junction([string]$Name, [string]$Target) {
@@ -23,6 +25,7 @@ try {
     $env:D365_ROOT = $fixture
     New-Item -ItemType Directory -Path "$fixture\scripts", "$runtime\bin", "$runtime\Standard", "$client\out\Addon", "$source\Addon\Descriptor" | Out-Null
     Copy-Item -LiteralPath "$PSScriptRoot\..\scripts\prepare-runtime.ps1" -Destination $prepare
+    'function Assert-CurrentBuild($Dir) { @{ id = "build-1" } }' | Set-Content -LiteralPath "$fixture\scripts\build-state.ps1"
     # Replace only the Microsoft metadata reader. Fail fast if a cycle revisits a package.
     @'
 $readBins = @{}
@@ -63,9 +66,10 @@ function Get-BinaryReferences([string]$Bin) {
 </ModuleReferences></AxModelInfo>
 '@)
 
-    $report = Invoke-Preparation
+    $report = Invoke-Preparation -Incomplete
+    if (Test-Path -LiteralPath "$client\run\runtime-build") { throw 'Incomplete runtime marked successful.' }
     if ("$report" -notmatch 'Missing runtime packages.*TestEssentials') { throw 'Missing dependencies were not reported.' }
-    Invoke-Preparation
+    $null = Invoke-Preparation -Incomplete
     Assert-Junction Vendor "$source\Vendor"
     Assert-Junction Support "$source\Support"
     Assert-Junction Nested "$source\Nested"
@@ -77,12 +81,13 @@ function Get-BinaryReferences([string]$Bin) {
     foreach ($name in 'Unrelated', 'SourceOnly', 'TestEssentials', 'Redirected', 'Escape', 'MissingNested') {
         if (Test-Path -LiteralPath "$packages\$name") { throw "Unexpected runtime package $name." }
     }
-    if ((Get-Item -LiteralPath "$packages\bin").LinkType) { throw 'The private bin folder must stay private.' }
     if ([IO.File]::ReadAllText("$client\client.json") -ne $config) { throw 'Package selection changed.' }
 
     New-Item -ItemType Junction -Path "$packages\Other" -Value "$source\Unrelated" | Out-Null
     [IO.File]::WriteAllText($descriptor, '<AxModelInfo/>')
     Invoke-Preparation
+    if ([IO.File]::ReadAllText("$client\run\runtime-build") -ne 'build-1') { throw 'Missing runtime marker.' }
+    if ((Get-Item -LiteralPath "$packages\bin").LinkType) { throw 'The private bin folder must stay private.' }
     Assert-Junction 'Vendor Suite' "$source\Vendor Suite"
     foreach ($name in 'Vendor', 'Support', 'Nested') {
         if (Test-Path -LiteralPath "$packages\$name") { throw "Obsolete dependency $name still linked." }
@@ -95,6 +100,7 @@ function Get-BinaryReferences([string]$Bin) {
     New-Item -ItemType Junction -Path "$source\Addon\Descriptor" -Value "$fixture\Outside" | Out-Null
     try { & $prepare -Client Example; throw 'Accepted a redirected descriptor directory.' }
     catch { if ($_.Exception.Message -notmatch 'Unexpected link') { throw } }
+    if (Test-Path -LiteralPath "$client\run\runtime-build") { throw 'Interrupted runtime preparation still appears current.' }
     Write-Host 'Runtime dependency tests passed.'
 } finally {
     $env:D365_ROOT = $savedRoot

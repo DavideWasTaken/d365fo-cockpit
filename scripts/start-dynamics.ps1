@@ -2,7 +2,7 @@
 # After a build, run it again: the site loads the code when it starts.
 #   .\start-dynamics.ps1 -Client Contoso
 # Several clients can be open together: every site is "localhost" for the browser, so each has a sign-in cookie of its own name.
-param([Parameter(Mandatory)][string]$Client, [switch]$Stop, [string]$CertificateFor)
+param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Client, [switch]$Stop, [string]$CertificateFor)
 $ErrorActionPreference = 'Stop'
 $certName = 'CN=D365FO Cockpit local'
 if ($CertificateFor) {
@@ -32,6 +32,8 @@ $old = @($sites | Where-Object { $_.CommandLine -like "*$hostConfig*" -or (-not 
 if ($old) { Stop-Process -Id $old.ProcessId -Force; Wait-Process -Id $old.ProcessId -ErrorAction SilentlyContinue }
 if ($Stop) { Write-Host "$Client : stopped"; exit 0 }
 if (-not (Test-Path "$run\database-ready")) { throw "Run prepare-client.ps1 -Client $Client first." }
+. "$PSScriptRoot\build-state.ps1"
+Assert-CurrentDatabase $clientDir (Assert-CurrentBuild $clientDir)
 if (-not (Test-Path "$root\versions\$($cfg.version)\webroot-complete")) { throw "Version $($cfg.version) has no web site. Run add-version.ps1 again." }
 if (-not (Test-Path "$iis\iisexpress.exe")) { throw 'IIS Express is not installed.' }
 # One Entra application for every client, in your own company. It holds no secret: only identifiers and your user name.
@@ -39,20 +41,8 @@ if (-not (Test-Path "$root\sign-in.json")) { throw "$root\sign-in.json is missin
 & "$PSScriptRoot\install-counters.ps1" -Version $cfg.version
 $signIn = Get-Content "$root\sign-in.json" -Raw | ConvertFrom-Json
 
-# Hard links to the shared site, with private configuration files. The package's old Visual C++ libraries stay out:
-# they crash the database driver, and Windows has newer ones.
-Add-Type -Namespace Cockpit -Name Link -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool CreateHardLink(string link, string existing, IntPtr sa);'
-function Add-ToSite([string]$From, [string]$To, [switch]$Copy) {
-    foreach ($file in [IO.Directory]::EnumerateFiles($From, '*', 'AllDirectories')) {
-        if ([IO.Path]::GetFileName($file) -match '^(msvcp|vcruntime|concrt|vccorlib|vcamp|vcomp|mfc)\w*140') { continue }
-        $target = $To + $file.Substring($From.Length)
-        $private = $Copy -or $file -like '*.config'
-        if (-not $private -and [IO.File]::Exists($target)) { continue }
-        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
-        if ($private) { [IO.File]::Copy($file, $target, $true) }
-        elseif (-not [Cockpit.Link]::CreateHardLink("\\?\$target", "\\?\$file", [IntPtr]::Zero)) { throw "Could not link $target" }
-    }
-}
+. "$PSScriptRoot\site-files.ps1"
+Assert-LocalPaths $clientDir, $run, $web, "$web\Resources", $hostConfig, "$run\logs"
 Add-ToSite $source $web
 # Images and page parts live next to the X++ source of each model. The client's own are copied, because they change.
 foreach ($folder in Get-Item "$root\versions\$($cfg.version)\PackagesLocalDirectory\*\*\AxResource\ResourceContent") { Add-ToSite $folder.FullName "$web\Resources" }
@@ -130,7 +120,7 @@ $sites.InnerXml = "<site name=`"$Client`" id=`"1`"><application path=`"/`" appli
 # IIS Express listens on every network address, so requests from any other address are refused here.
 $xml.SelectSingleNode('//system.webServer/security/ipSecurity').SetAttribute('allowUnlisted', 'false')
 $xml.SelectSingleNode('//system.webServer/security/ipSecurity').InnerXml = '<add ipAddress="127.0.0.1" allowed="true" /><add ipAddress="::1" allowed="true" />'
-$xml.Save($hostConfig)
+Set-PrivateSiteFile $hostConfig { param($tmp) $xml.Save($tmp) }
 
 $env:Path = "$run\packages\bin;$web\bin;$env:Path"
 New-Item -ItemType Directory -Force "$run\logs" | Out-Null

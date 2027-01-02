@@ -2,9 +2,10 @@
 # Each client has its own database and its own SQL login, which cannot open another client's database.
 # The programs run the Dynamics kernel in their own process ("local AOS mode"): no web site, no sign-in.
 # The Dynamics programs need a password in clear text, so a new random one replaces it at every run.
-# -New starts again from Microsoft's empty database of the client's version. It holds what an empty Dynamics needs to
+# -New restores Microsoft's empty database only when none exists. It holds what an empty Dynamics needs to
 # run (license, configuration, "dat" company, roles), which a synchronization alone does not write.
 # -Site uses a second login, so that running the tests does not disconnect the client's web site.
+. "$PSScriptRoot\database-identity.ps1"
 function Start-SqlServer {
     $service = Get-Service MSSQLSERVER -ErrorAction SilentlyContinue
     if (-not $service) { throw 'SQL Server is not installed. Run install-sql.ps1.' }
@@ -22,45 +23,106 @@ function Start-SqlServer {
     $service.WaitForStatus('Running', '00:01:00')
 }
 
-function Remove-ClientDatabase([string]$Client) {
-    Start-SqlServer
-    $name = "D365_$($Client -replace '\W', '_')"
-    $sql = New-Object Data.SqlClient.SqlConnection 'Data Source=localhost;Initial Catalog=master;Integrated Security=True'
-    $sql.Open()
+# Serializes local identity checks and updates across all Cockpit processes, including legacy names.
+# A non-pooled session releases the SQL application lock even when the caller fails.
+function New-DatabaseSession {
+    $sql = [Data.SqlClient.SqlConnection]::new('Data Source=localhost;Initial Catalog=master;Integrated Security=True;Pooling=False;Connect Timeout=5')
     try {
-        $c = $sql.CreateCommand()
-        $c.CommandText = "IF DB_ID('$name') IS NOT NULL BEGIN ALTER DATABASE [$name] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$name] END;
-            IF SUSER_ID('$name') IS NOT NULL DROP LOGIN [$name]; IF SUSER_ID('${name}_site') IS NOT NULL DROP LOGIN [${name}_site]"
-        [void]$c.ExecuteNonQuery()
+        $sql.Open()
+        $lock = Invoke-DatabaseSql "DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'D365FO.Cockpit.Database', @LockMode='Exclusive', @LockOwner='Session', @LockTimeout=10000; SELECT @r"
+        if ($null -eq $lock -or $lock -lt 0) { throw 'Another Cockpit session is preparing a database. Try again.' }
+        $sql
+    } catch { $sql.Dispose(); throw }
+}
+
+function Invoke-DatabaseSql([string]$Text) {
+    $command = $sql.CreateCommand()
+    try {
+        $command.CommandText = $Text
+        $command.CommandTimeout = 600
+        $command.ExecuteScalar()
+    } finally { $command.Dispose() }
+}
+
+# The MCP resolver never starts SQL, rotates a login or adopts a legacy database.
+function Resolve-ClientDatabase([string]$Client, [switch]$Migrate) {
+    if ($Migrate) { Start-SqlServer }
+    $sql = New-DatabaseSession
+    try { (Get-DatabaseIdentity $Client { param($text) Invoke-DatabaseSql $text } -ReadOnly:(!$Migrate)).name }
+    finally { $sql.Dispose() }
+}
+
+function Assert-ClientDatabase([string]$Client) {
+    Resolve-ClientDatabase $Client -Migrate | Out-Null
+}
+
+function Get-EmptyDatabaseBackup([string]$Version) {
+    if ($Version -notmatch '\A[0-9]+(\.[0-9]+)+\z') { throw 'Invalid Dynamics version.' }
+    $folder = "$root\versions\$Version\empty-database"
+    Assert-LocalPaths "$root\versions", "$root\versions\$Version", $folder
+    $files = @(Get-ChildItem -LiteralPath $folder -Filter '*.bak' -File -Attributes !ReparsePoint -ErrorAction SilentlyContinue)
+    if ($files.Count -ne 1 -or !$files[0].Length) { throw "Expected one empty database backup for $Version. Run add-version.ps1 -Version $Version again." }
+    $files[0].FullName
+}
+
+function Remove-ClientDatabase([string]$Client, [string]$ForVersion, [string]$TargetVersion, [switch]$VerifyOnly) {
+    Start-SqlServer
+    $sql = New-DatabaseSession
+    try {
+        $identity = Get-DatabaseIdentity $Client { param($text) Invoke-DatabaseSql $text } -Remove
+        if ($ForVersion -or $TargetVersion) {
+            if (!$identity -or !$ForVersion -or $identity.version -ne $ForVersion -or $TargetVersion -eq $ForVersion) {
+                throw 'Cannot verify the database version for this upgrade. Synchronize on the original version first.'
+            }
+            if ($identity.exists) { $null = Get-EmptyDatabaseBackup $TargetVersion }
+        }
+        if (!$identity -or $VerifyOnly) { return }
+        $name = $identity.name
+        if ($identity.exists) {
+            Invoke-DatabaseSql "ALTER DATABASE [$name] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$name]" | Out-Null
+        }
+        foreach ($login in $name, "$($name)_site") {
+            $sid = if ($login -eq $name) { $identity.sid } else { $identity.siteSid }
+            Invoke-DatabaseSql "IF SUSER_SID(N'$login')=0x$sid BEGIN
+                IF EXISTS (SELECT 1 FROM tempdb.sys.database_principals WHERE name=N'$login' AND sid=0x$sid) BEGIN USE tempdb; DROP USER [$login]; USE master END;
+                DROP LOGIN [$login] END" | Out-Null
+        }
     } finally { $sql.Dispose() }
 }
 
 function Open-ClientDatabase([string]$Client, [string]$Version, [switch]$New, [switch]$Site) {
     Start-SqlServer
-    $name = "D365_$($Client -replace '\W', '_')"
-    $login = if ($Site) { "${name}_site" } else { $name }
-    $bytes = New-Object byte[] 24
-    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $password = 'Aa1' + ([Convert]::ToBase64String($bytes) -replace '[+/=]', 'x')
-    $sql = New-Object Data.SqlClient.SqlConnection 'Data Source=localhost;Initial Catalog=master;Integrated Security=True'
-    $sql.Open()
+    $sql = New-DatabaseSession
     try {
-        $run = { param($text) $c = $sql.CreateCommand(); $c.CommandText = $text; $c.CommandTimeout = 600; $c.ExecuteScalar() }
-        $exists = (& $run "SELECT DB_ID('$name')") -isnot [DBNull]
-        if (-not $exists -and -not $New) { throw "Database $name does not exist. Run sync-database.ps1 -Client $Client." }
+        $run = { param($text) Invoke-DatabaseSql $text }
+        $identity = Get-DatabaseIdentity $Client $run -New:$New
+        $name = $identity.name
+        $login = if ($Site) { "$($name)_site" } else { $name }
+        $sid = if ($Site) { $identity.siteSid } else { $identity.sid }
+        if ($New -and ($Version -notmatch '\A[0-9]+(\.[0-9]+)+\z' -or $Version -ne $identity.version)) {
+            throw 'Invalid or mismatched Dynamics version.'
+        }
+        # A first sync may have stopped after provisioning but before database-ready.
+        # A missing receipt never authorizes a reset. Reuse an existing verified database.
+        if ($New -and !$identity.exists) {
+            $backup = (Get-EmptyDatabaseBackup $Version).Replace("'", "''")
+            $folder = (& $run "SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(400))").Replace("'", "''")
+            & $run "RESTORE DATABASE [$name] FROM DISK = N'$backup' WITH MOVE 'AXDBBuild' TO N'$folder$name.mdf', MOVE 'AXDBBuild_log' TO N'$folder$($name)_log.ldf'" | Out-Null
+            & $run "EXEC [$name].sys.sp_addextendedproperty @name=N'D365FO.Cockpit.Owner', @value=N'$($identity.owner)'" | Out-Null
+            $null = Get-DatabaseIdentity $Client $run -ReadOnly
+        }
         if ($New) {
-            $backup = Get-Item "$root\versions\$Version\empty-database\*.bak" -ErrorAction SilentlyContinue
-            if (-not $backup) { throw "Version $Version has no empty database. Run add-version.ps1 -Version $Version again." }
-            if ($exists) { & $run "IF DATABASEPROPERTYEX('$name', 'Status') = 'ONLINE' ALTER DATABASE [$name] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$name]" | Out-Null }
-            $folder = & $run "SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(400))"
-            & $run "RESTORE DATABASE [$name] FROM DISK = N'$backup' WITH MOVE 'AXDBBuild' TO N'$folder$name.mdf', MOVE 'AXDBBuild_log' TO N'$folder${name}_log.ldf'" | Out-Null
             foreach ($o in 'RECOVERY SIMPLE', 'READ_COMMITTED_SNAPSHOT ON', 'ALLOW_SNAPSHOT_ISOLATION ON') { & $run "ALTER DATABASE [$name] SET $o" | Out-Null }
         }
+        $bytes = New-Object byte[] 24
+        $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+        $password = 'Aa1' + ([Convert]::ToBase64String($bytes) -replace '[+/=]', 'x')
         # us_english: Dynamics writes dates in the American format.
         if ((& $run "SELECT SUSER_ID('$login')") -is [DBNull]) {
-            & $run "CREATE LOGIN [$login] WITH PASSWORD = '$password', CHECK_POLICY = OFF, DEFAULT_LANGUAGE = us_english, DEFAULT_DATABASE = [$name]" | Out-Null
+            & $run "CREATE LOGIN [$login] WITH PASSWORD = '$password', SID = 0x$sid, CHECK_POLICY = OFF, DEFAULT_LANGUAGE = us_english, DEFAULT_DATABASE = [$name]" | Out-Null
             & $run "GRANT VIEW SERVER STATE, ALTER ANY EVENT SESSION TO [$login]" | Out-Null
-        } else { & $run "ALTER LOGIN [$login] WITH PASSWORD = '$password'" | Out-Null }
+        } else { & $run "IF SUSER_SID(N'$login')=0x$sid ALTER LOGIN [$login] WITH PASSWORD = '$password' ELSE THROW 51000, 'SQL login owner changed.', 1" | Out-Null }
         & $run "USE [$name]; IF USER_ID('$login') IS NULL BEGIN CREATE USER [$login] FOR LOGIN [$login]; ALTER ROLE db_owner ADD MEMBER [$login] END" | Out-Null
         # Dynamics keeps temporary tables in tempdb, which SQL Server empties, users included, at every restart.
         & $run "USE tempdb; IF USER_ID('$login') IS NULL BEGIN CREATE USER [$login] FOR LOGIN [$login]; ALTER ROLE db_datareader ADD MEMBER [$login]; ALTER ROLE db_datawriter ADD MEMBER [$login]; ALTER ROLE db_ddladmin ADD MEMBER [$login] END" | Out-Null
